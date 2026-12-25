@@ -19,7 +19,7 @@ const PAPER: Color32 = Color32::from_rgb(20, 25, 30);
 const QUIET: Color32 = Color32::from_rgb(178, 191, 201);
 const CLOSED: Color32 = Color32::from_rgb(255, 120, 108);
 const HOME: Color32 = Color32::from_rgb(255, 194, 26);
-const CARD: f32 = 360.0;
+const CARD: f32 = 384.0;
 
 fn colour(cm: f32) -> Color32 {
     BANDS.iter().rev().find(|b| cm >= b.0).map_or(Color32::from_rgb(135, 150, 163), |b| b.1)
@@ -42,6 +42,9 @@ pub struct Shown {
     dots: Vec<Dot>,
     turn: usize,
     first_look: bool,
+    pub close: bool,
+    /// The open tab of the card. None is snow and road. It stays the same from place to place.
+    pub section: Option<&'static str>,
 }
 
 impl Shown {
@@ -250,24 +253,24 @@ pub fn draw(
 
     left_panel(&ctx, shown, &planner);
     if let Some(chosen) = shown.chosen {
-        match card(&ctx, chosen, &planner, &mut service) {
+        let act = card(&ctx, chosen, &planner, &mut service, &mut shown.section);
+        match if std::mem::take(&mut shown.close) { Act::Close } else { act } {
             Act::Go(i) => shown.wanted = Some(i),
             Act::Close => {
                 shown.chosen = None;
+                service.open("");
                 if let Some(looks) = &looks {
                     show_ahead(None, &planner, looks, &mut legs);
                 }
             }
             Act::Stay => {}
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            shown.wanted = None;
-        }
     }
 
     // ---------- choosing a place ----------
     if let Some(i) = shown.wanted.take() {
         shown.chosen = Some(i);
+        service.open(&planner.places[i].id);
         if let Some(looks) = &looks {
             show_ahead(Some(i), &planner, looks, &mut legs);
         }
@@ -386,12 +389,12 @@ fn sky(code: f32) -> &'static str {
     }
 }
 
-fn card(ctx: &egui::Context, chosen: usize, planner: &Planner, service: &mut Service) -> Act {
+fn card(ctx: &egui::Context, chosen: usize, planner: &Planner, service: &mut Service, tab: &mut Option<&'static str>) -> Act {
     let place = &planner.places[chosen];
     let mut act = Act::Stay;
     egui::Area::new("card".into()).anchor(Align2::RIGHT_TOP, vec2(-18.0, 18.0)).show(ctx, |ui| {
         paper().show(ui, |ui| {
-            ui.set_width(CARD - 50.0);
+            ui.set_width(CARD - 48.0);
             ui.horizontal(|ui| {
                 ui.heading(&place.name);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -410,16 +413,27 @@ fn card(ctx: &egui::Context, chosen: usize, planner: &Planner, service: &mut Ser
             if !place.access.is_empty() {
                 ui.colored_label(CLOSED, tidy(&place.access));
             }
-            let room = ctx.content_rect().height() - 190.0;
-            egui::ScrollArea::vertical().id_salt(&place.id).max_height(room).min_scrolled_height(room).show(ui, |ui| {
-                ui.set_width(CARD - 62.0);
-                forecast(ui, place);
-                road(ui, place, planner, &mut act);
-                for (section, title) in SECTIONS {
-                    egui::CollapsingHeader::new(RichText::new(title).size(16.0).strong()).id_salt((&place.id, section)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for (key, name) in [(None, "Snow and road")].into_iter().chain(SECTIONS.map(|(key, name)| (Some(key), name))) {
+                    if ui.selectable_label(*tab == key, name).clicked() {
+                        *tab = key;
+                    }
+                }
+            });
+            let room = ctx.content_rect().height() - 220.0;
+            egui::ScrollArea::vertical().id_salt((&place.id, *tab)).max_height(room).min_scrolled_height(room).show(ui, |ui| {
+                ui.set_width(CARD - 64.0);
+                match *tab {
+                    None => {
+                        forecast(ui, place);
+                        road(ui, place, planner, &mut act);
+                    }
+                    Some(section) => {
+                        ui.add_space(6.0);
                         service.ask(&place.id, section);
                         extra(ui, &place.id, section, service);
-                    });
+                    }
                 }
                 ui.add_space(6.0);
                 ui.small(RichText::new("Drive times are estimates without snow or traffic. Check the road is open before you leave.").color(QUIET));
@@ -460,7 +474,7 @@ fn forecast(ui: &mut egui::Ui, place: &Place) {
             paint.text(egui::pos2(middle, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(12.5), QUIET);
         }
         if let (Some(low), Some(high)) = (day.low, day.high) {
-            paint.text(rect.right_center(), Align2::RIGHT_CENTER, format!("{low:.0}° / {high:.0}°"), FontId::proportional(13.5), QUIET);
+            paint.text(rect.right_center(), Align2::RIGHT_CENTER, format!("{:.0}° / {:.0}°", low.round() + 0.0, high.round() + 0.0), FontId::proportional(13.5), QUIET);
         }
     }
 }
@@ -513,9 +527,25 @@ fn extra(ui: &mut egui::Ui, place: &str, section: &'static str, service: &mut Se
     match service.sections.get(&(place.to_string(), section)) {
         Some(Section::Ready(reply)) => {
             let list = ["articles", "things", "hotels", "stops"].iter().find_map(|k| reply[*k].as_array());
-            for item in list.into_iter().flatten().take(14) {
-                ui.label(RichText::new(text(item, &["title", "name", "kind"])).strong());
-                let mut facts = vec![text(item, &["kind"]), text(item, &["source"]), text(item, &["date"]).chars().take(10).collect(), text(item, &["phone"])];
+            let mut items: Vec<_> = list.into_iter().flatten().collect();
+            if section == "road_stops" {
+                items.sort_by_key(|i| !i["kind"].as_str().is_some_and(|k| k.contains("fuel"))); // pumps first
+            }
+            for message in reply["messages"].as_array().into_iter().flatten().filter_map(|m| m.as_str()) {
+                ui.small(RichText::new(message).color(QUIET));
+            }
+            if let Some(reason) = items.first().and_then(|i| i["price_reason"].as_str()) {
+                ui.small(RichText::new(format!("Prices: {reason}")).color(QUIET));
+            }
+            for item in items.into_iter().take(24) {
+                ui.label(RichText::new(text(item, &["title", "name", "kind"]).replace('_', " ")).strong());
+                let date = text(item, &["date"]);
+                let mut facts = vec![
+                    if item["name"].is_string() || item["title"].is_string() { text(item, &["kind"]) } else { String::new() },
+                    if section == "news" { text(item, &["source"]) } else { String::new() },
+                    if date.is_empty() { date } else { day_name(&date) },
+                    text(item, &["phone"]),
+                ];
                 if let Some(km) = item["distance_km"].as_f64() {
                     facts.push(format!("{km:.1} km"));
                 }
@@ -526,9 +556,6 @@ fn extra(ui: &mut egui::Ui, place: &str, section: &'static str, service: &mut Se
             }
             if list.is_none_or(|l| l.is_empty()) {
                 ui.label(RichText::new("Nothing found here.").color(QUIET));
-            }
-            for message in reply["messages"].as_array().into_iter().flatten().filter_map(|m| m.as_str()) {
-                ui.small(RichText::new(message).color(QUIET));
             }
             let credit = text(reply, &["credit"]);
             if !credit.is_empty() {

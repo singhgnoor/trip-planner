@@ -43,10 +43,12 @@ struct Options {
     profile: bool,
     shot: Option<PathBuf>,
     select: Option<String>,
+    section: Option<String>,
+    without: Vec<String>,
 }
 
 const HELP: &str = "snowmap [--port 8000] [--gpu radeon|nvidia] [--select PLACE_ID]
-For testing: [--bench SECONDS] [--calm] [--no-vsync] [--smoothing 1|2|4] [--queue 1..3] [--profile] [--shot FILE.png]";
+For testing: [--bench SECONDS] [--calm] [--no-vsync] [--smoothing 1|2|4] [--queue 1..3] [--profile] [--shot FILE.png] [--section NAME] [--without clouds|roads|panel]";
 
 fn options() -> Options {
     let mut o = Options { port: 8000, ..default() };
@@ -57,6 +59,8 @@ fn options() -> Options {
             "--port" => o.port = value().parse().expect("--port needs a number"),
             "--gpu" => o.gpu = Some(value()),
             "--select" => o.select = Some(value()),
+            "--section" => o.section = Some(value()),
+            "--without" => o.without.push(value()), // leave out clouds, roads or panel, to see what each costs
             "--no-vsync" => o.vsync_off = true,
             "--smoothing" => o.smoothing = Some(value().parse().expect("--smoothing needs 1, 2 or 4")),
             "--queue" => o.queue = Some(value().parse().expect("--queue needs 1 to 3")),
@@ -139,7 +143,8 @@ fn main() {
         Update,
         (
             data::receive,
-            (roads::build, clouds::build, begin).run_if(resource_added::<data::Planner>),
+            (roads::build.run_if(drawn("roads")), clouds::build.run_if(drawn("clouds")), begin)
+                .run_if(resource_added::<data::Planner>),
             keys,
             view::control,
             mountains::choose_detail,
@@ -148,9 +153,13 @@ fn main() {
         )
             .chain(),
     )
-    .add_systems(EguiPrimaryContextPass, (panel::style, panel::draw, show_counter).chain())
+    .add_systems(EguiPrimaryContextPass, (panel::style, panel::draw.run_if(drawn("panel")), show_counter).chain())
     .run();
     data::stop_service();
+}
+
+fn drawn(part: &'static str) -> impl Fn(Res<Options>) -> bool + Clone {
+    move |options| !options.without.iter().any(|w| w == part)
 }
 
 fn build_camera(
@@ -193,6 +202,7 @@ fn begin(
     }
     if let Some(i) = options.select.as_ref().and_then(|id| planner.index.get(id)) {
         shown.choose(*i);
+        shown.section = data::SECTIONS.iter().map(|s| s.0).find(|s| options.section.as_deref() == Some(s));
     }
 }
 
@@ -202,10 +212,15 @@ fn keys(
     mut window: Single<&mut Window>,
     mut rig: Single<&mut Rig>,
     mut frames: ResMut<Frames>,
+    mut shown: ResMut<panel::Shown>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if keys.just_pressed(KeyCode::Escape) {
-        exit.write(AppExit::Success);
+        if shown.chosen.is_some() {
+            shown.close = true; // Escape closes the card first, then the app
+        } else {
+            exit.write(AppExit::Success);
+        }
     }
     if keys.just_pressed(KeyCode::F11) {
         window.mode = if window.mode == WindowMode::Windowed {

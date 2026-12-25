@@ -8,7 +8,7 @@ use std::{
     net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{Mutex, mpsc},
+    sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
 };
 
@@ -94,8 +94,8 @@ pub struct Planner {
     pub warnings: Vec<String>,
 }
 
-pub const SECTIONS: [(&str, &str); 4] =
-    [("news", "News"), ("things", "Things to do"), ("hotels", "Places to stay"), ("stops", "Fuel and other stops")];
+/// The card's tabs after the first, as the planner names them and as people read them.
+pub const SECTIONS: [(&str, &str); 4] = [("news", "News"), ("things", "To do"), ("hotels", "Stay"), ("road_stops", "Stops")];
 
 pub enum Section {
     Loading,
@@ -103,7 +103,8 @@ pub enum Section {
     Failed(String),
 }
 
-type Extra = (String, &'static str, Result<serde_json::Value, String>);
+/// The answer is None if the lookup was dropped because the card had closed.
+type Extra = (String, &'static str, Option<Result<serde_json::Value, String>>);
 
 #[derive(Resource)]
 pub struct Service {
@@ -114,6 +115,8 @@ pub struct Service {
     /// What has been asked for so far: (place, section).
     pub sections: HashMap<(String, &'static str), Section>,
     pub problem: Option<String>,
+    /// The place whose card is open. Lookups for any other place stop.
+    open: Arc<Mutex<String>>,
 }
 
 /// The service this app started, if it was not already running. Stopped when the app closes.
@@ -139,7 +142,7 @@ fn get(port: u16, path: &str, patience: Duration) -> Result<Vec<u8>, String> {
         return Ok(body);
     }
     let text = String::from_utf8_lossy(&body).into_owned();
-    let plain = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| Some(v["error"].as_str()?.to_string()));
+    let plain = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| Some(v["message"].as_str()?.to_string()));
     Err(plain.unwrap_or(text))
 }
 
@@ -193,12 +196,23 @@ fn load(port: u16) -> Result<Planner, String> {
     Ok(Planner { places: reply.places, index, roads: reply.roads, home, forecast_days: reply.forecast_days, warnings: reply.warnings })
 }
 
+/// One question about a place. None means the planner is still working on it.
+fn look_up(port: u16, place: &str, section: &str) -> Result<Option<serde_json::Value>, String> {
+    let body = get(port, &format!("/api/place/{section}?id={place}"), Duration::from_secs(30))?;
+    let mut reply: serde_json::Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+    match reply["state"].as_str() {
+        Some("working") => Ok(None),
+        Some("failed") => Err(reply["message"].as_str().unwrap_or("The lookup failed").to_string()),
+        _ => Ok(Some(reply["data"].take())),
+    }
+}
+
 impl Service {
     pub fn connect(port: u16) -> Self {
         let (send, main) = mpsc::channel();
         std::thread::spawn(move || send.send(load(port)));
         let (send_extra, extras) = mpsc::channel();
-        Self { port, main: Mutex::new(main), extras: Mutex::new(extras), send_extra, sections: HashMap::new(), problem: None }
+        Self { port, main: Mutex::new(main), extras: Mutex::new(extras), send_extra, sections: HashMap::new(), problem: None, open: default() }
     }
 
     /// Ask for one part of a place's card, unless it is already here or on its way.
@@ -208,12 +222,26 @@ impl Service {
             return;
         }
         self.sections.insert(key, Section::Loading);
-        let (port, place, send) = (self.port, place.to_string(), self.send_extra.clone());
+        *self.open.lock().unwrap() = place.to_string();
+        let (port, place, send, open) = (self.port, place.to_string(), self.send_extra.clone(), self.open.clone());
         std::thread::spawn(move || {
-            let answer = get(port, &format!("/api/place/{place}/{section}"), Duration::from_secs(180))
-                .and_then(|body| serde_json::from_slice(&body).map_err(|e| e.to_string()));
+            let answer = loop {
+                if *open.lock().unwrap() != place {
+                    break None;
+                }
+                match look_up(port, &place, section) {
+                    Ok(None) => std::thread::sleep(Duration::from_secs(1)), // still working
+                    Ok(Some(value)) => break Some(Ok(value)),
+                    Err(problem) => break Some(Err(problem)),
+                }
+            };
             let _ = send.send((place, section, answer));
         });
+    }
+
+    /// The card now shows this place, or none.
+    pub fn open(&mut self, place: &str) {
+        *self.open.lock().unwrap() = place.to_string();
     }
 
     pub fn retry(&mut self, place: &str, section: &'static str) {
@@ -231,10 +259,12 @@ pub fn receive(mut commands: Commands, mut service: ResMut<Service>) {
     }
     let extras: Vec<Extra> = service.extras.lock().unwrap().try_iter().collect();
     for (place, section, answer) in extras {
-        service.sections.insert((place, section), match answer {
-            Ok(value) => Section::Ready(value),
-            Err(problem) => Section::Failed(problem),
-        });
+        let key = (place, section);
+        match answer {
+            Some(Ok(value)) => service.sections.insert(key, Section::Ready(value)),
+            Some(Err(problem)) => service.sections.insert(key, Section::Failed(problem)),
+            None => service.sections.remove(&key),
+        };
     }
 }
 

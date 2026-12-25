@@ -1,10 +1,14 @@
 //! The land: every chunk shares a few flat grids, and the graphics card lifts them into shape.
+//!
+//! All heights and photos sit in two stacks of textures, one for sharp chunks and one for light
+//! ones. A chunk only carries its place in the stack, so the whole land needs a few draw calls.
+//! With a material for each chunk, the processor spent 27 ms a frame on them.
 use crate::world::{EXAGGERATION, World3d};
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::{NoAutoAabb, NoFrustumCulling}},
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
-    mesh::{Indices, PrimitiveTopology},
+    mesh::{Indices, MeshTag, PrimitiveTopology},
     prelude::*,
     render::render_resource::{AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat},
     shader::ShaderRef,
@@ -30,9 +34,9 @@ struct Params {
 pub struct Ground {
     #[uniform(0)]
     params: Params,
-    #[texture(1, sample_type = "u_int", visibility(vertex))]
+    #[texture(1, dimension = "2d_array", sample_type = "u_int", visibility(vertex))]
     heights: Handle<Image>,
-    #[texture(2)]
+    #[texture(2, dimension = "2d_array")]
     #[sampler(3)]
     photo: Handle<Image>,
 }
@@ -143,57 +147,63 @@ pub fn build(
     let grids: Vec<_> = DETAIL.iter().map(|(n, _)| meshes.add(grid(*n))).collect();
     let size = world.chunk_km;
     let half = world.half_size();
-    let square = |side: u32| Extent3d { width: side, height: side, depth_or_array_layers: 1 };
+    // One stack of textures for each kind of chunk: sharp first, then light.
+    let stacks = [257, 129].map(|samples| {
+        let mut layers = 0;
+        let (mut heights, mut photos, mut side, mut mips) = (Vec::new(), Vec::new(), 0, 0);
+        for chunk in world.chunks.iter_mut().filter(|c| c.samples == samples) {
+            layers += 1;
+            heights.extend(chunk.heights.iter().flat_map(|h| h.to_le_bytes()));
+            photos.append(&mut chunk.photo);
+            (side, mips) = (chunk.photo_size, chunk.photo_mips);
+        }
+        let stack = |side: u32| Extent3d { width: side, height: side, depth_or_array_layers: layers };
+        let heights = Image::new(
+            stack(samples as u32),
+            TextureDimension::D2,
+            heights,
+            TextureFormat::R16Uint,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        let mut photo =
+            Image::new_uninit(stack(side), TextureDimension::D2, TextureFormat::Bc1RgbaUnormSrgb, RenderAssetUsages::RENDER_WORLD);
+        photo.data = Some(photos);
+        photo.texture_descriptor.mip_level_count = mips;
+        photo.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+            address_mode_u: ImageAddressMode::ClampToEdge,
+            address_mode_v: ImageAddressMode::ClampToEdge,
+            mag_filter: ImageFilterMode::Linear,
+            min_filter: ImageFilterMode::Linear,
+            mipmap_filter: ImageFilterMode::Linear,
+            anisotropy_clamp: 8, // keeps slopes sharp when seen at a low angle
+            ..default()
+        });
+        grounds.add(Ground {
+            params: Params { half_size: half.xz(), chunk_km: size, exaggeration: EXAGGERATION, skirt_km: 0.6 },
+            heights: images.add(heights),
+            photo: images.add(photo),
+        })
+    });
+
+    let mut used = [0, 0];
     for row in 0..world.rows {
         for column in 0..world.columns {
             let corner = world.corner(column, row);
-            let index = row * world.columns + column;
-            let chunk = &mut world.chunks[index];
-
-            let heights = Image::new(
-                square(chunk.samples as u32),
-                TextureDimension::D2,
-                chunk.heights.iter().flat_map(|h| h.to_le_bytes()).collect(),
-                TextureFormat::R16Uint,
-                RenderAssetUsages::RENDER_WORLD,
-            );
-            let mut photo = Image::new_uninit(
-                square(chunk.photo_size),
-                TextureDimension::D2,
-                TextureFormat::Bc1RgbaUnormSrgb,
-                RenderAssetUsages::RENDER_WORLD,
-            );
-            photo.data = Some(std::mem::take(&mut chunk.photo));
-            photo.texture_descriptor.mip_level_count = chunk.photo_mips;
-            photo.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                address_mode_u: ImageAddressMode::ClampToEdge,
-                address_mode_v: ImageAddressMode::ClampToEdge,
-                mag_filter: ImageFilterMode::Linear,
-                min_filter: ImageFilterMode::Linear,
-                mipmap_filter: ImageFilterMode::Linear,
-                anisotropy_clamp: 8, // keeps slopes sharp when seen at a low angle
-                ..default()
-            });
-
+            let chunk = &world.chunks[row * world.columns + column];
+            let kind = if chunk.samples == 257 { 0 } else { 1 };
+            let layer = used[kind];
+            used[kind] += 1;
             let (low, high) = (Vec3::new(0.0, chunk.lowest - 0.6, 0.0), Vec3::new(size, chunk.highest, size));
             let coarsest = DETAIL.len() - 1;
             commands.spawn((
                 Mesh3d(grids[coarsest].clone()),
-                MeshMaterial3d(grounds.add(Ground {
-                    params: Params { half_size: half.xz(), chunk_km: size, exaggeration: EXAGGERATION, skirt_km: 0.6 },
-                    heights: images.add(heights),
-                    photo: images.add(photo),
-                })),
+                MeshMaterial3d(stacks[kind].clone()),
+                MeshTag::new(layer), // which layer of the stack is this chunk
                 Transform::from_translation(corner),
                 // The grid itself is flat, so say how tall it really is, and stop Bevy measuring it.
                 Aabb::from_min_max(low, high),
                 NoAutoAabb,
-                Piece {
-                    detail: coarsest,
-                    finest: if chunk.samples == 257 { 0 } else { 1 },
-                    low: corner + low,
-                    high: corner + high,
-                },
+                Piece { detail: coarsest, finest: kind, low: corner + low, high: corner + high },
             ));
         }
     }
