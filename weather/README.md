@@ -14,7 +14,7 @@ Snow forecasts and drive times, also without the map:
 | `tiles.py` | Map pictures, each downloaded once and kept in `cache/tiles` |
 | `bare_ground.py` | Paints out the old snow in the 2020 satellite photo |
 | `config.json` | Home town, forecast length, daily limit, top average speed in the hills |
-| `build_terrain.py` | Only in the repository: data for the Rust experiment in `snowmap/` |
+| `build_terrain.py` | Only in the repository: mountain data for the native map in `snowmap/` |
 
 If the weather service is out of reach, the saved forecast is shown with its age. The planner stops at 2,000 calls a
 day and counts one call per place, so a full update costs 238.

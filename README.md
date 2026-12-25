@@ -70,6 +70,13 @@ Everything except news and hotel prices works without a key. To add one, copy `.
 | `GNEWS_KEY` | News for each place | Free, from [gnews.io](https://gnews.io). Confirm your email, then copy the key from your dashboard |
 | `LITEAPI_KEY` | Hotel prices | Needs an account with a payment card. Read [hotels/RESEARCH.md](hotels/RESEARCH.md) first. **Never tested with a real key** |
 
+## The native Windows map (optional)
+
+<!-- Owned by the snowmap/ work: fill in what it does, what it needs and how to start it. -->
+The repository also has `snowmap/`, the same map as a native Windows app written in Rust. It gets its data from this
+planner. It is not in the download: you need the repository, and each user builds the mountain data once on their own
+computer, because the satellite photo in it may not be passed on. `snowmap/README.md` has the steps.
+
 ## Make it yours
 
 **Change the home town.** Open **Home town** in the left panel and choose yours. Drive times then start there,
@@ -152,5 +159,4 @@ places you look at. Your keys go only to the service they belong to.
 | [`road_stops/`](road_stops/README.md) | Fuel, food, help and other stops |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) is for anyone who
-wants to help, and [CHANGELOG.md](CHANGELOG.md) lists what changed. The repository also has `snowmap/`, an experimental
-native Windows version of the map, written in Rust. It has its own README and is not part of the release.
+wants to help, and [CHANGELOG.md](CHANGELOG.md) lists what changed.
