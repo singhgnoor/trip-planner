@@ -15,6 +15,7 @@ use bevy::{
     asset::embedded_asset,
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
     diagnostic::LogDiagnosticsPlugin,
+    ecs::system::NonSendMarker,
     prelude::*,
     render::{
         RenderPlugin,
@@ -159,6 +160,7 @@ fn main() {
     .init_resource::<panel::Shown>()
     .insert_resource(Frames { last: Instant::now(), ready: None, recent: vec![], bench: vec![], show: false })
     .add_systems(Startup, (mountains::build, build_camera))
+    .add_systems(Update, show_logo)
     .add_systems(
         Update,
         (
@@ -176,6 +178,46 @@ fn main() {
     .add_systems(EguiPrimaryContextPass, (panel::style, panel::draw.run_if(drawn("panel")), show_counter).chain())
     .run();
     data::stop_service();
+}
+
+/// Puts the logo from the exe on the window, which the taskbar and Alt+Tab show.
+fn show_logo(_main_thread: NonSendMarker, mut done: Local<bool>) {
+    if *done {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::{
+            Win32::{
+                Foundation::{HWND, LPARAM},
+                System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
+                UI::WindowsAndMessaging::{EnumThreadWindows, ICON_BIG, ICON_SMALL, IMAGE_ICON, IsWindowVisible, LR_SHARED, LoadImageW, SendMessageW, WM_SETICON},
+            },
+            core::BOOL,
+        };
+        unsafe extern "system" fn set(window: HWND, done: LPARAM) -> BOOL {
+            // SAFETY: Windows passes a valid window, and `done` points to the caller's bool, which outlives the search.
+            unsafe {
+                if IsWindowVisible(window) != 0 {
+                    for (which, size) in [(ICON_SMALL, 24), (ICON_BIG, 64)] {
+                        // 1 is the number that build.rs gives the logo.
+                        let icon = LoadImageW(GetModuleHandleW(std::ptr::null()), 1 as *const u16, IMAGE_ICON, size, size, LR_SHARED);
+                        if !icon.is_null() {
+                            SendMessageW(window, WM_SETICON, which as usize, icon as isize);
+                        }
+                    }
+                    *(done as *mut bool) = true;
+                }
+            }
+            1
+        }
+        // SAFETY: this runs on the thread that owns the window, and `done` lives through the call.
+        unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(set), &mut *done as *mut bool as LPARAM) };
+    }
+    #[cfg(not(windows))]
+    {
+        *done = true;
+    }
 }
 
 fn drawn(part: &'static str) -> impl Fn(Res<Options>) -> bool + Clone {

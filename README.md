@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="Trip planner logo: a snowman" width="96">
+
 # Trip planner
 
 [![Tests](https://github.com/singhgnoor/trip-planner/actions/workflows/tests.yml/badge.svg)](https://github.com/singhgnoor/trip-planner/actions/workflows/tests.yml)

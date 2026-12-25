@@ -33,7 +33,8 @@ except ModuleNotFoundError as missing:
 
 PORT = 8000
 WEB = HERE / "web"
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".png": "image/png"}
 PAGES = {f"/{path.name}": path for path in WEB.iterdir() if path.suffix in TYPES}
 TILE_PATH = re.compile(r"/tiles/(terrain|bare)/(\d{1,2})/(\d{1,5})/(\d{1,5})")
 

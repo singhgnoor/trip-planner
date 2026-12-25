@@ -10,6 +10,7 @@
 - The Windows app has the same dots, pins and highlighted rows, and can list everything it finds.
 - The release is now the Windows app, with Python and the terrain data included.
 - The code is under the MIT License.
+- The project has a logo.
 
 ## 1.0.0 (25 December 2026)
 
