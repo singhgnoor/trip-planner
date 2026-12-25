@@ -32,7 +32,7 @@ OVERPASS = "https://overpass-api.de/api/interpreter"
 AGENT = {"User-Agent": "trip-planner/0.1 (personal, non-commercial)"}
 CREDIT = "Stops (c) OpenStreetMap contributors (ODbL). Road shapes (c) OpenStreetMap contributors, via OSRM."
 SQUARE = 0.25  # degrees, about 25 km
-SQUARES_PER_CALL = 8
+SQUARES_PER_CALL = 4  # small questions, so that less is lost when the service is busy and one fails
 MAX_VIEW_SQUARES = 16
 LOCATION_DAYS = 30
 OVERPASS_PER_DAY = 100
@@ -217,7 +217,8 @@ def get_squares(squares, refresh=False):
                     break
                 except (requests.RequestException, Busy, ValueError, KeyError, TypeError) as error:
                     quiet_until = time.time() + 60
-                    messages.append(f"Could not reach OpenStreetMap ({type(error).__name__}).")
+                    messages.append("The free OpenStreetMap service is busy. Try again in a minute." if isinstance(error, Busy)
+                                    else f"Could not reach OpenStreetMap ({type(error).__name__}).")
                     break
                 for square, items in found.items():
                     write_json(square_file(square), {"version": VERSION, "fetched_at": time.time(),

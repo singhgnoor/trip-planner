@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip planner: snow in the Himalaya</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/library/maplibre-gl.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="map"></div>
+<canvas id="clouds" aria-hidden="true"></canvas>
+
+<details id="panel" class="fold" open>
+  <summary><h1 id="title">Loading the forecast…</h1></summary>
+  <p id="sub"></p>
+  <p id="warning" role="alert" hidden></p>
+  <select id="go" aria-label="Go to a place"><option value="">Go to a place…</option></select>
+
+  <details class="fold" id="drive-panel">
+    <summary><h2>Plan a drive</h2></summary>
+    <form id="drive-form">
+      <label>From <select id="from"></select></label>
+      <label>To <select id="to" required><option value="">Choose a place…</option></select></label>
+      <button class="main">Show the drive</button>
+    </form>
+  </details>
+
+  <details class="fold">
+    <summary><h2>What to show on the map</h2></summary>
+    <div id="layers"></div>
+    <p class="small">Hotels and stops appear when you zoom in close.</p>
+  </details>
+
+  <details class="fold" id="legend-panel" open>
+    <summary><h2>What the colours mean</h2></summary>
+    <ul id="legend"></ul>
+    <p class="small">Dots: total snow over the whole forecast. Drifting clouds: snow due today or tomorrow.</p>
+  </details>
+
+  <details class="fold">
+    <summary><h2>Home town</h2></summary>
+    <select id="home" aria-label="Home town"></select>
+    <p class="small">Drive times start here. This browser remembers it.</p>
+  </details>
+</details>
+
+<aside id="place" class="card" aria-labelledby="name" hidden>
+  <h2 id="name" tabindex="-1"></h2>
+  <button class="close" aria-label="Close">&times;</button>
+  <p id="facts"></p>
+  <p id="access"></p>
+  <button id="drive-here" class="main">Show the drive here</button>
+  <h3 id="total"></h3>
+  <div id="days"></div>
+  <h3 id="ahead-title"></h3>
+  <div id="ahead"></div>
+  <h3 id="around-title">Other places nearby</h3>
+  <div id="around"></div>
+  <div id="sections"></div>
+  <p class="small">Drive times are estimates without snow or traffic. Closed roads are the usual winter pattern, not live news. Check the road is open before you leave.</p>
+  <button class="back">Back to the full map</button>
+</aside>
+
+<aside id="drive" class="card" aria-labelledby="drive-name" hidden>
+  <h2 id="drive-name" tabindex="-1"></h2>
+  <button class="close" aria-label="Close">&times;</button>
+  <p id="drive-facts"></p>
+  <div id="drive-warnings"></div>
+  <h3 id="drive-snow"></h3>
+  <div id="drive-places"></div>
+  <h3>Fuel and stops on the way</h3>
+  <div id="drive-stops"></div>
+  <p class="small">Drive times are estimates without snow or traffic. Check the road is open before you leave.</p>
+  <button class="back">Back to the full map</button>
+</aside>
+
+<div id="spot" role="status" hidden></div>
+<p id="looking" role="status" hidden></p>
+
+<script src="/library/maplibre-gl.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
