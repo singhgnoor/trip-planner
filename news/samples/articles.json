@@ -1,0 +1,163 @@
+{
+ "note": "Made-up articles for testing without a key. None of this happened.",
+ "districts": {
+  "shimla": "Shimla",
+  "manali": "Kullu",
+  "srinagar": "Srinagar",
+  "narkanda": "Shimla",
+  "chitkul": "Kinnaur"
+ },
+ "areas": {
+  "place:Himachal Pradesh:Shimla": [
+   {
+    "title": "[SAMPLE] Shimla hotels fill up for the winter carnival",
+    "description": "Tourists arrive in Shimla for the festival week.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-24T06:00:00Z",
+    "link": "https://example.com/sample/1"
+   },
+   {
+    "title": "[SAMPLE] Snowfall blocks road between Shimla and Kufri",
+    "description": "The highway was closed for four hours.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/2"
+   },
+   {
+    "title": "[SAMPLE] Rain expected in Shimla",
+    "description": "The weather office forecasts light rain in Himachal.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/3"
+   }
+  ],
+  "place:Himachal Pradesh:Manali": [
+   {
+    "title": "[SAMPLE] Manali road reopens after snow",
+    "description": "Traffic towards Solang was restored by evening.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/4"
+   },
+   {
+    "title": "[SAMPLE] Manali prepares for its winter carnival",
+    "description": "The festival begins next week in Kullu district.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/5"
+   },
+   {
+    "title": "[SAMPLE] Tourists stranded near Manali reach hotels",
+    "description": "Vehicles were stuck near the tunnel overnight.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/6"
+   }
+  ],
+  "place:Jammu & Kashmir:Srinagar": [
+   {
+    "title": "[SAMPLE] Srinagar highway shut after landslide",
+    "description": "Traffic on the Jammu road is suspended.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/7"
+   },
+   {
+    "title": "[SAMPLE] Srinagar in Garhwal holds winter fair",
+    "description": "The Uttarakhand town opens its annual festival.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/8"
+   },
+   {
+    "title": "[SAMPLE] Cold wave tightens in Srinagar",
+    "description": "Kashmir records a sub-zero night.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/9"
+   },
+   {
+    "title": "[SAMPLE] Tourists return to Srinagar",
+    "description": "Hotels across Kashmir report more visitors.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/10"
+   }
+  ],
+  "place:Himachal Pradesh:Narkanda": [
+   {
+    "title": "[SAMPLE] Skiing starts at Narkanda after snowfall",
+    "description": "Slopes open for the season.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/11"
+   }
+  ],
+  "district:Himachal Pradesh:Shimla": [
+   {
+    "title": "[SAMPLE] Landslide blocks link road in Shimla district",
+    "description": "Clearing work continues in Himachal.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/12"
+   },
+   {
+    "title": "[SAMPLE] Shimla villages snowed in",
+    "description": "Snow cut off villages in upper Shimla.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/13"
+   }
+  ],
+  "place:Himachal Pradesh:Chitkul": [],
+  "district:Himachal Pradesh:Kinnaur": [
+   {
+    "title": "[SAMPLE] Kinnaur highway open to one-way traffic",
+    "description": "The road was blocked by falling rocks.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/14"
+   }
+  ],
+  "state:Himachal Pradesh:Himachal Pradesh": [
+   {
+    "title": "[SAMPLE] Himachal issues orange alert for snow",
+    "description": "Travellers are told to check roads first.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/15"
+   },
+   {
+    "title": "[SAMPLE] Himachal reports a record apple crop",
+    "description": "Growers had a good season.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/16"
+   },
+   {
+    "title": "[SAMPLE] Himachal clears 200 roads after snowfall",
+    "description": "Work goes on in high areas.",
+    "content": "",
+    "source": "Sample News",
+    "date": "2026-12-23T06:00:00Z",
+    "link": "https://example.com/sample/17"
+   }
+  ]
+ }
+}
