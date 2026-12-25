@@ -10,7 +10,7 @@ parking, from OpenStreetMap. No key needed.
 .venv\Scripts\python.exe road_stops\test_road_stops.py
 ```
 
-## For the map
+## Python API
 
 ```python
 for_place(place_id, radius_km=10, kinds=None, refresh=False)
@@ -35,7 +35,7 @@ with no mapped pump, each with a ready `text`. `fuel_gaps` is `None` when map da
 
 Bad input raises `ValueError`. Downloads can take several seconds, so do not call from a drawing thread.
 
-## Good to know
+## Notes
 
 - The map can miss pumps, and does not know if one is shut or dry. Never plan fuel on it alone.
 - `along` uses the roads in `places/roads.json`. It avoids roads that `places/routes.json` lists as

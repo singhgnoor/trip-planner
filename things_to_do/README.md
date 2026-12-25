@@ -10,7 +10,7 @@ Treks, waterfalls, lakes, viewpoints, peaks, passes, temples, monasteries and sk
 
 No key is needed. The first look at a place takes about 10 to 20 seconds; after that it is instant for 30 days.
 
-## From Python
+## Python API
 
 `things.for_place("manali")` returns:
 

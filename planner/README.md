@@ -10,16 +10,16 @@ Joins the other parts into one page: a 3D map with a card for each place, dots f
 
 | File | What it does |
 |---|---|
-| `server.py` | The web server: the page, map tiles and the questions below |
+| `server.py` | The web server: the page, map tiles and the API below |
 | `trip.py` | Puts forecast, places and roads together; works out a drive |
 | `parts.py` | Loads each part and runs slow lookups in the background |
 | `web/app.js` | Starts the page |
 | `web/map.js`, `clouds.js`, `dots.js` | What is drawn on the map |
 | `web/place.js`, `sections.js`, `drive.js` | The cards |
 
-## Questions the page asks
+## HTTP API
 
-| Address | Answer |
+| Route | Response |
 |---|---|
 | `/api/map?home=shimla` | Every place with its forecast, and all roads. `home` is optional |
 | `/api/drive?from=shimla&to=narkanda` | Road, time, and the places on the way |

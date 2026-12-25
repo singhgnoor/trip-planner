@@ -2,6 +2,9 @@
 
 It packs only committed files, so keys, caches and saved map tiles cannot get in, and then checks that.
 The version is the newest one in CHANGELOG.md. The result goes in dist/, which git ignores.
+
+To release: add the version to CHANGELOG.md, commit, run this, then try the extracted zip with start.bat before
+publishing it with notes in release/notes-<version>.md.
 """
 import re
 import subprocess
@@ -10,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-WANTED = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", ".env.example", "requirements.txt", "start.bat", "start.sh",
+WANTED = ["README.md", "CHANGELOG.md", ".env.example", "requirements.txt", "start.bat", "start.sh",
           "run_tests.py", "docs", "planner", "places", "weather", "news", "things_to_do", "hotels", "road_stops"]
 NOT_WANTED = ["weather/build_terrain.py", "weather/fetch-weather.py"]  # for the native map, and a first try
 FORBIDDEN = re.compile(r"(^|/)(\.env|\.venv|\.git|\.idea|\.claude|cache|__pycache__|snowmap)(/|$)|(terrain|horizon)\.bin$")  # they hold EOX pictures, which may not be passed on

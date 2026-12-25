@@ -1,4 +1,4 @@
-# Places to stay
+# Hotels
 
 Hotels, guest houses, homestays, hostels and camps near a place. Locations come from OpenStreetMap
 and need no key. Prices need a key; [RESEARCH.md](RESEARCH.md) says which one and how to get it.
@@ -9,7 +9,7 @@ and need no key. Prices need a key; [RESEARCH.md](RESEARCH.md) says which one an
 .venv\Scripts\python.exe hotels\test_hotels.py
 ```
 
-## For the map
+## Python API
 
 ```python
 for_place(place_id, radius_km=8, checkin=None, checkout=None, adults=2, prices=True, refresh=False)
@@ -32,7 +32,7 @@ Both return a dictionary that can be sent as JSON:
 `distance_km` is a straight line, and `None` from `in_view`. Wide views return "Zoom in" instead of a list.
 Bad input raises `ValueError`. Downloads can take several seconds, so do not call from a drawing thread.
 
-## Good to know
+## Notes
 
 - Priced hotels are separate entries, because the price source forbids matching its hotels to other
   maps. The same hotel can appear twice.

@@ -4,9 +4,9 @@ The trip planner as a native Windows app, written in Rust with Bevy: North India
 snow clouds where snow is due in the next two days, roads, and a card for every place. It reads
 everything from the planner's local service, so it always agrees with the browser map.
 
-## Run it
+## Setup
 
-You need the planner set up first (see the main README), [Rust](https://rustup.rs), and a graphics
+Requires the planner (see the main README), [Rust](https://rustup.rs), and a graphics
 card that supports Vulkan or DirectX 12.
 
 ```powershell
@@ -16,7 +16,7 @@ cargo run --release --manifest-path snowmap\Cargo.toml
 
 The first build takes several minutes. The app starts the planner's service itself if it is not running.
 
-| Do this | To |
+| Input | Action |
 |---|---|
 | Drag | move |
 | Right-drag, or Q and E | turn and tilt |

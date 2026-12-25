@@ -22,7 +22,7 @@ GNEWS_KEY=your_key
 - When offline or out of calls, it shows the saved news and says how old it is.
 - News about another place with the same name is dropped. Names of up to 5 letters, and the ones in `config.json` under `ambiguous_names`, must also mention the district or state.
 
-## From Python
+## Python API
 
 `news.for_place("shimla")` returns:
 

@@ -20,4 +20,4 @@ If the weather service is out of reach, the saved forecast is shown with its age
 day and counts one call per place, so a full update costs 238.
 
 Weather by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Satellite photo and terrain credits are in the main
-[README](../README.md#credits). The Open-Meteo and EOX services used here are for non-commercial use.
+[README](../README.md#data-sources-and-attribution). The Open-Meteo and EOX services used here are for non-commercial use.
