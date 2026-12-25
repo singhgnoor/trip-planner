@@ -15,8 +15,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-import server
 import snow
+import tiles
 from bare_ground import remove_snow
 
 EAST_LIMIT = 82      # Sikkim and Arunachal are too far away to share one map
@@ -40,11 +40,11 @@ SHARP = {(x + i, y + j) for x, y in TOWNS for i in (-1, 0, 1) for j in (-1, 0, 1
 
 
 def download(job):
-    server.map_tile(*job)
+    tiles.map_tile(*job)
 
 
 def height_tile(x, y):
-    rgb = np.asarray(Image.open(io.BytesIO(server.map_tile("terrain", ZOOM, x, y))).convert("RGB"), dtype=np.float32)
+    rgb = np.asarray(Image.open(io.BytesIO(tiles.map_tile("terrain", ZOOM, x, y))).convert("RGB"), dtype=np.float32)
     return rgb[..., 0] * 256 + rgb[..., 1] + rgb[..., 2] / 256 - 32768
 
 
@@ -86,8 +86,8 @@ def bc1(rgb):
 def bare(zoom, x, y):
     """One photo tile without its old snow, shaped by the terrain tile that contains it."""
     parts = 2 ** (zoom - ZOOM)
-    image = remove_snow(server.map_tile("satellite", zoom, x, y),
-                        server.map_tile("terrain", ZOOM, x // parts, y // parts), zoom, x, y, ZOOM)
+    image = remove_snow(tiles.map_tile("satellite", zoom, x, y),
+                        tiles.map_tile("terrain", ZOOM, x // parts, y // parts), zoom, x, y, ZOOM)
     return np.asarray(Image.open(io.BytesIO(image)).convert("RGB"), dtype=np.float32)
 
 
