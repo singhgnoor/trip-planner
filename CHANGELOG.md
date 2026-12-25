@@ -1,12 +1,15 @@
 # Changes
 
-## 1.1.0 (unreleased)
+## 1.1.0 (25 December 2026)
 
 - Choosing a hotel, sight or stop in a card marks it on the map with a named pin and highlights it in the list.
 - The map shows hotels, stops and sights only for the open place, or the stops of the open drive.
 - In big towns the map starts with 30 hotels, spread out. **Show all** in the list adds the rest.
 - The map centres on the area that the panel and card leave free.
 - The planner no longer requests hotel prices, which are untested.
+- The Windows app has the same dots, pins and highlighted rows, and can list everything it finds.
+- The release is now the Windows app, with Python and the terrain data included.
+- The code is under the MIT License.
 
 ## 1.0.0 (25 December 2026)
 

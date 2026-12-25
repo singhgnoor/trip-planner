@@ -65,11 +65,12 @@ window was not measured.
 | Browser work per frame | 14.6 ms (12.4 to 18.9) | 15.5 ms (12.6 to 17.3) |
 | Frames slower than 33 ms | 2.0% (0 to 5.7) | 0.9% (0 to 7.5) |
 
-## Native client
+## Windows app
 
-`snowmap/` is an optional Windows client in Rust. It contains no trip logic and uses the same `/api/map` and
-`/api/place/` routes as the page, so changes to those routes must stay backward compatible. See its
-[README](https://github.com/singhgnoor/trip-planner/blob/master/snowmap/README.md).
+`snowmap/` is the Windows app, written in Rust. It starts the Python service if it is not already running. It contains no
+trip logic and uses the same `/api/map` and `/api/place/` routes as the page, so changes to those routes must stay
+backward compatible. See its [README](../snowmap/README.md).
 
 It was measured at about 119 frames per second on an RTX 5060 and 115 on a Radeon 780M, at 2880x1800 with a 120 Hz limit.
-Its terrain files, `terrain.bin` and `horizon.bin`, contain EOX imagery and must not be redistributed.
+Its terrain files, `terrain.bin` and `horizon.bin`, contain EOX imagery and are shared
+under [CC BY-NC-SA 4.0](../snowmap/assets/LICENSE.md). They are not in the repository because of their size.

@@ -150,7 +150,6 @@ fn get(port: u16, path: &str, patience: Duration) -> Result<Vec<u8>, String> {
 pub fn project() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
     exe.ancestors()
-        .chain(Path::new(env!("CARGO_MANIFEST_DIR")).ancestors())
         .find(|f| f.join("places/locations.jsonl").exists())
         .unwrap_or(Path::new("."))
         .to_path_buf()
@@ -160,8 +159,9 @@ fn start_service(port: u16) -> Result<(), String> {
     let root = project();
     let script = ["planner/server.py", "weather/server.py"].iter().map(|s| root.join(s)).find(|p| p.exists());
     let script = script.ok_or("Could not find the planner's Python files")?;
-    let own = root.join(".venv/Scripts/python.exe");
-    let mut command = Command::new(if own.exists() { own } else { "python".into() });
+    // The release brings its own Python; a copy of the repository has one in .venv.
+    let own = ["python/python.exe", ".venv/Scripts/python.exe"].iter().map(|p| root.join(p)).find(|p| p.exists());
+    let mut command = Command::new(own.unwrap_or("python".into()));
     command.arg("-u").arg(&script).current_dir(&root).stdout(Stdio::null()).stderr(Stdio::null());
     if port != 8000 {
         command.arg("--port").arg(port.to_string());

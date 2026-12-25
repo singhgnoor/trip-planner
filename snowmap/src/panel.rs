@@ -2,6 +2,7 @@
 use crate::{
     data::{MIN_CM, Place, Planner, SECTIONS, Section, Service, hours},
     roads::{Leg, Looks, Ribbon, show_ahead},
+    spots::{GROUPS, Spots},
     view::{Pose, Rig},
     world::World3d,
 };
@@ -15,11 +16,13 @@ const BANDS: [(f32, Color32, &str); 4] = [
     (30.0, Color32::from_rgb(88, 96, 255), "30-75 cm"),
     (75.0, Color32::from_rgb(200, 75, 255), "over 75 cm"),
 ];
-const PAPER: Color32 = Color32::from_rgb(20, 25, 30);
-const QUIET: Color32 = Color32::from_rgb(178, 191, 201);
+pub const PAPER: Color32 = Color32::from_rgb(20, 25, 30);
+pub const QUIET: Color32 = Color32::from_rgb(178, 191, 201);
 const CLOSED: Color32 = Color32::from_rgb(255, 120, 108);
 const HOME: Color32 = Color32::from_rgb(255, 194, 26);
 const CARD: f32 = 384.0;
+const PANEL: f32 = 296.0;
+const EDGE: f32 = 18.0; // between a panel and the side of the screen
 
 fn colour(cm: f32) -> Color32 {
     BANDS.iter().rev().find(|b| cm >= b.0).map_or(Color32::from_rgb(135, 150, 163), |b| b.1)
@@ -45,11 +48,23 @@ pub struct Shown {
     pub close: bool,
     /// The open tab of the card. None is snow and road. It stays the same from place to place.
     pub section: Option<&'static str>,
+    spots: Spots,
+    /// For testing: a hotel, stop or sight to pick as soon as it is known.
+    pub pick: Option<String>,
 }
 
 impl Shown {
     pub fn choose(&mut self, place: usize) {
         self.wanted = Some(place);
+    }
+
+    /// Escape: let go of the picked spot, then close the card. False if neither was open.
+    pub fn back(&mut self) -> bool {
+        if self.spots.unpick() {
+            return true;
+        }
+        self.close = self.chosen.is_some();
+        self.close
     }
 }
 
@@ -86,13 +101,29 @@ fn paper() -> egui::Frame {
 }
 
 /// Is a straight line from the eye to the dot clear of mountains?
-fn clear_view(world: &World3d, eye: Vec3, at: Vec3) -> bool {
+pub fn clear_view(world: &World3d, eye: Vec3, at: Vec3) -> bool {
     let target = at + Vec3::Y * (0.25 + eye.distance(at) * 0.004);
     let steps = 60;
     (1..steps).all(|k| {
         let p = eye.lerp(target, k as f32 / steps as f32);
         p.y > 10.5 || p.y > world.ground(p)
     })
+}
+
+/// White text with a dark edge, readable on any ground.
+pub fn outlined(painter: &egui::Painter, at: egui::Pos2, text: std::sync::Arc<egui::Galley>, see: f32) {
+    let dark = Color32::from_rgb(8, 16, 26).gamma_multiply(see * 0.85);
+    for o in [vec2(1.2, 0.0), vec2(-1.2, 0.0), vec2(0.0, 1.2), vec2(0.0, -1.2)] {
+        painter.galley_with_override_text_color(at + o, text.clone(), dark);
+    }
+    painter.galley_with_override_text_color(at, text, Color32::WHITE.gamma_multiply(see));
+}
+
+/// How far the middle of the free map is to the left of the middle of the screen, with the card open.
+fn aside(screen: egui::Rect) -> f32 {
+    let both = CARD + PANEL + 2.0 * EDGE;
+    // On a narrow window the left panel would leave no room, so only keep clear of the card.
+    if screen.width() - both > 260.0 { (CARD - PANEL) / 2.0 } else { CARD / 2.0 }
 }
 
 pub fn draw(
@@ -152,6 +183,13 @@ pub fn draw(
     }
 
     // ---------- dots and names ----------
+    let mut spots_here = std::mem::take(&mut shown.spots);
+    if let Some(i) = shown.chosen {
+        spots_here.update(&planner.places[i], &mut service, &world);
+        if shown.pick.as_ref().is_some_and(|name| spots_here.pick_named(name, &world)) {
+            shown.pick = None;
+        }
+    }
     let dt = time.delta_secs().min(0.1);
     let painter = ctx.layer_painter(egui::LayerId::background());
     let screen = ctx.content_rect();
@@ -189,13 +227,18 @@ pub fn draw(
     let near = |at: egui::Pos2| {
         spots.iter().map(|s| (s.0, s.1.distance(at) - size(s.0, s.2))).filter(|s| s.1 < 9.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|s| s.0)
     };
+    let small = spots_here.on_screen(camera, eye, &world, screen, dt);
     let hovered = ctx.pointer_hover_pos().filter(|_| !ctx.egui_wants_pointer_input()).and_then(near);
-    if hovered.is_some() {
+    let hovered_spot = ctx.pointer_hover_pos().filter(|_| hovered.is_none() && !ctx.egui_wants_pointer_input()).and_then(|at| Spots::near(&small, at));
+    if hovered.is_some() || hovered_spot.is_some() {
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     if let Some(at) = rig.clicked.take() {
-        if let Some(i) = near(egui::pos2(at.x, at.y)) {
+        let at = egui::pos2(at.x, at.y);
+        if let Some(i) = near(at) {
             shown.wanted = Some(i);
+        } else if let Some(i) = Spots::near(&small, at) {
+            spots_here.pick_dot(i, &world);
         }
     }
     // Most important last, so it is drawn on top. Names are handed out from the other end.
@@ -204,6 +247,7 @@ pub fn draw(
         else { (s.2 + 0.5) / (s.3 / 60.0).max(0.4) * if shown.dots[s.0].label > 0.5 { 1.35 } else { 1.0 } }
     };
     spots.sort_by(|a, b| weight(a).total_cmp(&weight(b)));
+    spots_here.draw_dots(&painter, &small);
     for (i, p, cm, _) in &spots {
         let (place, seen) = (&planner.places[*i], shown.dots[*i].seen);
         let radius = size(*i, *cm);
@@ -215,6 +259,8 @@ pub fn draw(
         painter.circle(*p, radius, fill.gamma_multiply(seen), Stroke::new(2.0, ring.gamma_multiply(seen)));
     }
     let mut taken: Vec<egui::Rect> = spots.iter().map(|s| egui::Rect::from_center_size(s.1, egui::Vec2::splat(size(s.0, s.2) * 1.5))).collect();
+    let pin = spots_here.pin(&painter, camera, eye);
+    taken.extend(pin.iter().flat_map(|p| p.covers()));
     let mut names = 0;
     for (i, p, cm, away) in spots.iter().rev() {
         let place = &planner.places[*i];
@@ -241,24 +287,25 @@ pub fn draw(
             taken.push(rect);
             let see = dot.label.max(if important { 1.0 } else { 0.0 }) * dot.seen;
             for (galley, y) in [(name, 0.0), (info, 16.5)] {
-                let at = rect.min + vec2(0.0, y);
-                let dark = Color32::from_rgb(8, 16, 26).gamma_multiply(see * 0.85);
-                for o in [vec2(1.2, 0.0), vec2(-1.2, 0.0), vec2(0.0, 1.2), vec2(0.0, -1.2)] {
-                    painter.galley_with_override_text_color(at + o, galley.clone(), dark);
-                }
-                painter.galley_with_override_text_color(at, galley, Color32::WHITE.gamma_multiply(see));
+                outlined(&painter, rect.min + vec2(0.0, y), galley, see);
             }
         }
     }
+    spots_here.draw_names(&painter, &small, hovered_spot, &mut taken, dt);
+    if let Some(pin) = pin {
+        pin.draw(&painter);
+    }
 
-    left_panel(&ctx, shown, &planner, rig);
+    left_panel(&ctx, shown, &planner, rig, &mut spots_here.on);
     compass(&ctx, rig, shown.chosen.is_some());
     if let Some(chosen) = shown.chosen {
-        let act = card(&ctx, chosen, &planner, &mut service, &mut shown.section);
+        let act = card(&ctx, chosen, &planner, &mut service, &mut shown.section, &mut spots_here, &world);
+        spots_here.details(&ctx, aside(screen));
         match if std::mem::take(&mut shown.close) { Act::Close } else { act } {
             Act::Go(i) => shown.wanted = Some(i),
             Act::Close => {
                 shown.chosen = None;
+                spots_here.clear();
                 service.open("");
                 if let Some(looks) = &looks {
                     show_ahead(None, &planner, looks, &mut legs);
@@ -268,9 +315,21 @@ pub fn draw(
         }
     }
 
+    // Keep what is picked in the middle of the free part of the map.
+    let centred = |at: Vec3, distance: f32, bearing: f32| {
+        let right = Vec3::new(bearing.cos(), 0.0, bearing.sin());
+        at + right * distance * 0.414 * 2.0 * (aside(screen) / screen.height())
+    };
+    if let Some(at) = spots_here.fly.take() {
+        let (distance, bearing) = (8.0, rig.bearing());
+        let focus = centred(at, distance, bearing);
+        rig.fly_to(Pose { focus: focus.with_y(world.ground(focus)), distance, bearing, pitch: 0.8 });
+    }
+
     // ---------- choosing a place ----------
     if let Some(i) = shown.wanted.take() {
         shown.chosen = Some(i);
+        spots_here.clear();
         service.open(&planner.places[i].id);
         if let Some(looks) = &looks {
             show_ahead(Some(i), &planner, looks, &mut legs);
@@ -283,13 +342,10 @@ pub fn draw(
             let way = shown.dots[*n].at - here;
             way.x.atan2(-way.z)
         });
-        // Aim a little to the right, so the card does not cover the place.
         let distance = 42.0;
-        let right = Vec3::new(bearing.cos(), 0.0, bearing.sin());
-        let shift = distance * 0.414 * 2.0 * (CARD / 2.0 / screen.height());
-        let focus = here + right * shift;
-        rig.fly_to(Pose { focus: focus.with_y(here.y), distance, bearing, pitch: 0.5 });
+        rig.fly_to(Pose { focus: centred(here, distance, bearing), distance, bearing, pitch: 0.5 });
     }
+    shown.spots = spots_here;
     Ok(())
 }
 
@@ -321,7 +377,7 @@ fn compass(ctx: &egui::Context, rig: &mut Rig, card_open: bool) {
     });
 }
 
-fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner, rig: &mut Rig) {
+fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner, rig: &mut Rig, on: &mut [bool; 6]) {
     egui::Area::new("about".into()).fixed_pos((18.0, 18.0)).show(ctx, |ui| {
         paper().show(ui, |ui| {
             ui.set_width(264.0);
@@ -373,6 +429,14 @@ fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner, rig: &m
             ui.horizontal(|ui| key(ui, Color32::TRANSPARENT, CLOSED, "road usually closed in winter"));
             ui.small(RichText::new("Clouds show snow due today or tomorrow.\nDrag to move, right-drag to turn. Mouse wheel or pinch to zoom.").color(QUIET));
             ui.checkbox(&mut rig.fingers_tilt, "Two-finger scroll tilts the view");
+            egui::CollapsingHeader::new("What to show around a place").show(ui, |ui| {
+                for ((name, colour, _), on) in GROUPS.iter().zip(on) {
+                    ui.horizontal(|ui| {
+                        ui.checkbox(on, "");
+                        key(ui, *colour, PAPER, name);
+                    });
+                }
+            });
             for warning in &planner.warnings {
                 ui.colored_label(CLOSED, warning);
             }
@@ -419,7 +483,7 @@ fn sky(code: f32) -> &'static str {
     }
 }
 
-fn card(ctx: &egui::Context, chosen: usize, planner: &Planner, service: &mut Service, tab: &mut Option<&'static str>) -> Act {
+fn card(ctx: &egui::Context, chosen: usize, planner: &Planner, service: &mut Service, tab: &mut Option<&'static str>, spots: &mut Spots, world: &World3d) -> Act {
     let place = &planner.places[chosen];
     let mut act = Act::Stay;
     egui::Area::new("card".into()).anchor(Align2::RIGHT_TOP, vec2(-18.0, 18.0)).show(ctx, |ui| {
@@ -462,7 +526,7 @@ fn card(ctx: &egui::Context, chosen: usize, planner: &Planner, service: &mut Ser
                     Some(section) => {
                         ui.add_space(6.0);
                         service.ask(&place.id, section);
-                        extra(ui, &place.id, section, service);
+                        extra(ui, &place.id, section, service, spots, world);
                     }
                 }
                 ui.add_space(6.0);
@@ -550,8 +614,13 @@ fn road(ui: &mut egui::Ui, place: &Place, planner: &Planner, act: &mut Act) {
     ui.add_space(6.0);
 }
 
+/// The planner reports how many map squares it has loaded, which means nothing to people.
+fn only_a_count(message: &str) -> bool {
+    message.starts_with("Map data: ") && message.contains("squares")
+}
+
 /// News, sights, hotels and stops all arrive as lists, so one routine shows them.
-fn extra(ui: &mut egui::Ui, place: &str, section: &'static str, service: &mut Service) {
+fn extra(ui: &mut egui::Ui, place: &str, section: &'static str, service: &mut Service, spots: &mut Spots, world: &World3d) {
     let text = |v: &serde_json::Value, keys: &[&str]| keys.iter().find_map(|k| v[*k].as_str().filter(|t| !t.is_empty())).unwrap_or("").to_string();
     let mut retry = false;
     match service.sections.get(&(place.to_string(), section)) {
@@ -562,26 +631,28 @@ fn extra(ui: &mut egui::Ui, place: &str, section: &'static str, service: &mut Se
                 items.sort_by_key(|i| !i["kind"].as_str().is_some_and(|k| k.contains("fuel"))); // pumps first
             }
             for message in reply["messages"].as_array().into_iter().flatten().filter_map(|m| m.as_str()) {
+                if only_a_count(message) {
+                    continue;
+                }
                 ui.small(RichText::new(message).color(QUIET));
             }
-            if let Some(reason) = items.first().and_then(|i| i["price_reason"].as_str()) {
-                ui.small(RichText::new(format!("Prices: {reason}")).color(QUIET));
+            if reply["complete"] == false {
+                retry = ui.button("Try again").clicked();
+            }
+            if section != "news" {
+                spots.rows(ui, section, &items, world);
+                items.clear();
             }
             for item in items.into_iter().take(24) {
-                ui.label(RichText::new(text(item, &["title", "name", "kind"]).replace('_', " ")).strong());
+                ui.label(RichText::new(text(item, &["title"])).strong());
                 let date = text(item, &["date"]);
                 let mut facts = vec![
-                    if item["name"].is_string() || item["title"].is_string() { text(item, &["kind"]) } else { String::new() },
-                    if section == "news" { text(item, &["source"]) } else { String::new() },
+                    text(item, &["source"]),
                     if date.is_empty() { date } else { day_name(&date) },
-                    text(item, &["phone"]),
+                    text(item, &["description"]),
                 ];
-                if let Some(km) = item["distance_km"].as_f64() {
-                    facts.push(format!("{km:.1} km"));
-                }
-                facts.push(text(item, &["description"]));
                 facts.retain(|f| !f.is_empty());
-                ui.small(RichText::new(facts.join(" · ").replace('_', " ")).color(QUIET));
+                ui.small(RichText::new(facts.join(" · ")).color(QUIET));
                 ui.add_space(3.0);
             }
             if list.is_none_or(|l| l.is_empty()) {

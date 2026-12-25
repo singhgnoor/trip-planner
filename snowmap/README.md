@@ -1,10 +1,13 @@
-# Snow map, native
+# Windows app
 
 The trip planner as a native Windows app, written in Rust with Bevy: North India's real mountains,
 snow clouds where snow is due in the next two days, roads, and a card for every place. It reads
 everything from the planner's local service, so it always agrees with the browser map.
 
-## Setup
+The [release](https://github.com/singhgnoor/trip-planner/releases) includes everything it needs: extract it and run
+`snowmap.exe`.
+
+## Building from source
 
 Requires the planner (see the main README), [Rust](https://rustup.rs), and a graphics
 card that supports Vulkan or DirectX 12.
@@ -16,6 +19,8 @@ cargo run --release --manifest-path snowmap\Cargo.toml
 
 The first build takes several minutes. The app starts the planner's service itself if it is not running.
 
+## Controls
+
 | Input | Action |
 |---|---|
 | Drag | move |
@@ -25,10 +30,11 @@ The first build takes several minutes. The app starts the planner's service itse
 | Click the compass | face north; click again to look straight down; again to tilt back |
 | Drag the compass | turn and tilt |
 | Click a dot, or type in the search box | fly there and open its card |
+| Click a hotel, sight or stop, on the map or in the card | mark it with a pin; from the card, also fly there |
 | T | take a tour |
 | F | show the frame rate |
 | F11 | leave full screen |
-| Esc | close the card, then the app |
+| Esc | let go of the pin, then close the card, then the app |
 
 `--gpu radeon` or `--gpu nvidia` picks the graphics chip, and `--port` picks the planner's port.
 
@@ -42,10 +48,11 @@ The first build takes several minutes. The app starts the planner's service itse
 | `roads.rs`, `clouds.rs` and their `.wesl` files | roads and snow clouds |
 | `view.rs`, `touchpad.rs` | the camera, and telling a pinch from a scroll |
 | `panel.rs` | dots, names, the search panel and the card |
+| `spots.rs` | hotels, sights and stops of the open place: dots, the pin and their rows |
 
 It is fast because everything is loaded before you fly, near ground is drawn finely and far ground
 coarsely, and the whole land is drawn in a few batches. Measure with `--bench 15 --calm`, and find
 what is slow with `--profile` and `--without clouds|roads|panel`. Close other heavy programs first.
 
-`terrain.bin` and `horizon.bin` are made from EOX satellite imagery, whose licence does not allow passing it on.
-Everyone builds their own copy, for non-commercial use.
+`terrain.bin` and `horizon.bin` are made from EOX satellite imagery, shared under [CC BY-NC-SA 4.0](assets/LICENSE.md).
+They are too large for the repository, so build them as above or copy them from a release.

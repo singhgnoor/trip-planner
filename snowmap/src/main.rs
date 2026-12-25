@@ -6,6 +6,7 @@ mod data;
 mod mountains;
 mod panel;
 mod roads;
+mod spots;
 mod touchpad;
 mod view;
 mod world;
@@ -45,11 +46,12 @@ struct Options {
     shot: Option<PathBuf>,
     select: Option<String>,
     section: Option<String>,
+    pick: Option<String>,
     without: Vec<String>,
 }
 
 const HELP: &str = "snowmap [--port 8000] [--gpu radeon|nvidia] [--select PLACE_ID]
-For testing: [--bench SECONDS] [--calm] [--no-vsync] [--smoothing 1|2|4] [--queue 1..3] [--profile] [--shot FILE.png] [--section NAME] [--without clouds|roads|panel]";
+For testing: [--bench SECONDS] [--calm] [--no-vsync] [--smoothing 1|2|4] [--queue 1..3] [--profile] [--shot FILE.png] [--section NAME] [--pick NAME] [--without clouds|roads|panel]";
 
 fn options() -> Options {
     let mut o = Options { port: 8000, ..default() };
@@ -61,6 +63,7 @@ fn options() -> Options {
             "--gpu" => o.gpu = Some(value()),
             "--select" => o.select = Some(value()),
             "--section" => o.section = Some(value()),
+            "--pick" => o.pick = Some(value()), // a hotel, stop or sight near the selected place
             "--without" => o.without.push(value()), // leave out clouds, roads or panel, to see what each costs
             "--no-vsync" => o.vsync_off = true,
             "--smoothing" => o.smoothing = Some(value().parse().expect("--smoothing needs 1, 2 or 4")),
@@ -84,15 +87,27 @@ fn options() -> Options {
     o
 }
 
+/// A message box, because there is no console to read.
+fn tell(message: &str) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (text, title) = (wide(message), wide("Trip planner"));
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR) };
+    }
+    #[cfg(not(windows))]
+    let _ = message;
+}
+
 fn main() {
     let options = options();
     let world = match World3d::load(&mountains::terrain_file()) {
         Ok(world) => world,
         Err(problem) => {
-            let help = format!("Could not load the mountains.\n\n{problem}\n\nBuild them once with:\n.venv\\Scripts\\python.exe weather\\build_terrain.py");
+            let help = format!("Could not load the mountains.\n\n{problem}\n\nIf you downloaded a release, extract the whole zip first and start snowmap.exe from that folder.\n\nIn a copy of the repository, build them once with:\n.venv\\Scripts\\python.exe weather\\build_terrain.py");
             eprintln!("{help}");
-            // There is no console to read, so leave the reason where it can be found.
-            let _ = std::fs::write(data::project().join("snowmap/last-error.txt"), help);
+            tell(&help);
             std::process::exit(1);
         }
     };
@@ -105,7 +120,7 @@ fn main() {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Snow map".into(),
+                    title: "Trip planner".into(),
                     mode: WindowMode::BorderlessFullscreen(MonitorSelection::Current),
                     present_mode: if options.vsync_off { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
                     desired_maximum_frame_latency: options.queue,
@@ -208,6 +223,7 @@ fn begin(
     }
     if let Some(i) = options.select.as_ref().and_then(|id| planner.index.get(id)) {
         shown.choose(*i);
+        shown.pick = options.pick.clone();
         shown.section = data::SECTIONS.iter().map(|s| s.0).find(|s| options.section.as_deref() == Some(s));
     }
 }
@@ -222,10 +238,8 @@ fn keys(
     mut exit: MessageWriter<AppExit>,
 ) {
     if keys.just_pressed(KeyCode::Escape) {
-        if shown.chosen.is_some() {
-            shown.close = true; // Escape closes the card first, then the app
-        } else {
-            exit.write(AppExit::Success);
+        if !shown.back() {
+            exit.write(AppExit::Success); // Escape closes what is open first, then the app
         }
     }
     if keys.just_pressed(KeyCode::F11) {
