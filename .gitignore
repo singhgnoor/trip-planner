@@ -1,6 +1,8 @@
 .idea/
+.venv/
 .env
 cache/
+dist/
 snowmap/target/
 snowmap/assets/terrain.bin
 __pycache__/

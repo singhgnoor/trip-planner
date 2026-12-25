@@ -4,7 +4,7 @@ import { ask, button, dayText, link, make } from "./util.js";
 import { spotFrom } from "./dots.js";
 
 const FIRST = 8;  // rows shown before "Show all"
-const km = n => `${n < 10 ? n.toFixed(1) : Math.round(n)} km`;
+const km = n => n < 1 ? `${Math.round(n * 100) * 10} m` : `${n < 10 ? n.toFixed(1) : Math.round(n)} km`;
 const capital = text => text[0].toUpperCase() + text.slice(1);
 const STOP_KINDS = { fuel: "Fuel pumps", ev: "EV chargers", hospital: "Hospitals", clinic: "Clinics and doctors", pharmacy: "Pharmacies",
   police: "Police", repair: "Tyre and vehicle repair", atm: "ATMs", food: "Food", toilets: "Toilets", parking: "Parking" };
