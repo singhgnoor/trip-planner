@@ -166,14 +166,14 @@ def ask_overpass(squares):
     for square in squares:
         west, south, east, north = square_box(square)
         clauses += [f"nwr{f}({south},{west},{north},{east});" for f in FILTERS]
-    query = f"[out:json][timeout:90];({''.join(clauses)});out tags center;"
+    query = f"[out:json][timeout:25];({''.join(clauses)});out tags center;"
     for attempt in (1, 2):
         count_call("overpass", OVERPASS_PER_DAY)
-        reply = requests.post(OVERPASS, data={"data": query}, headers=AGENT, timeout=100)
+        reply = requests.post(OVERPASS, data={"data": query}, headers=AGENT, timeout=35)
         if reply.status_code in (429, 502, 503, 504):
             if attempt == 1:
                 wait = reply.headers.get("Retry-After", "")
-                time.sleep(min(int(wait) if wait.isdigit() else 10, 30))
+                time.sleep(min(int(wait) if wait.isdigit() else 5, 10))
                 continue
             raise Busy
         reply.raise_for_status()
