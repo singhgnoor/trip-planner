@@ -2,13 +2,13 @@
 use bevy::prelude::*;
 use std::f64::consts::PI;
 
-pub const SAMPLES: usize = 257; // heights along a chunk's side, edges shared with neighbours
 pub const EXAGGERATION: f32 = 1.4;
-const PHOTO: usize = 512;
-pub const PHOTO_MIPS: u32 = 8; // 512 down to 4
 
 pub struct Chunk {
+    pub samples: usize, // heights along a side, edges shared with neighbours
     pub heights: Vec<u16>,
+    pub photo_size: u32,
+    pub photo_mips: u32,
     pub photo: Vec<u8>,
     pub lowest: f32,
     pub highest: f32,
@@ -35,26 +35,32 @@ impl World3d {
         let number = |key: &str| header[key].as_f64().ok_or_else(too_short);
         let (columns, rows) = (number("columns")? as usize, number("rows")? as usize);
 
-        let height_bytes = SAMPLES * SAMPLES * 2;
-        let photo_bytes: usize = (0..PHOTO_MIPS).map(|m| (PHOTO >> m).div_ceil(4).pow(2) * 8).sum();
-        let body = &data[4 + length..];
-        if body.len() != columns * rows * (height_bytes + photo_bytes) {
+        let sharp = header["sharp"].as_array().ok_or_else(too_short)?;
+        let mut body = &data[4 + length..];
+        let mut chunks = Vec::with_capacity(columns * rows);
+        for sharp in sharp {
+            // Places have sharp chunks around them. The rest are lighter.
+            let (samples, photo_size, photo_mips) = if sharp == 1 { (257, 512u32, 8) } else { (129, 256u32, 7) };
+            let height_bytes = samples * samples * 2;
+            let photo_bytes: usize = (0..photo_mips).map(|m| ((photo_size >> m) as usize / 4).pow(2) * 8).sum();
+            let (chunk, rest) = body.split_at_checked(height_bytes + photo_bytes).ok_or_else(too_short)?;
+            body = rest;
+            let heights: Vec<u16> =
+                chunk[..height_bytes].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+            let km = |m: u16| m as f32 / 1000.0 * EXAGGERATION;
+            chunks.push(Chunk {
+                samples,
+                lowest: km(*heights.iter().min().unwrap()),
+                highest: km(*heights.iter().max().unwrap()),
+                heights,
+                photo_size,
+                photo_mips,
+                photo: chunk[height_bytes..].to_vec(),
+            });
+        }
+        if chunks.len() != columns * rows || !body.is_empty() {
             return Err(too_short());
         }
-        let chunks = body
-            .chunks_exact(height_bytes + photo_bytes)
-            .map(|c| {
-                let heights: Vec<u16> =
-                    c[..height_bytes].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
-                let km = |m: u16| m as f32 / 1000.0 * EXAGGERATION;
-                Chunk {
-                    lowest: km(*heights.iter().min().unwrap()),
-                    highest: km(*heights.iter().max().unwrap()),
-                    heights,
-                    photo: c[height_bytes..].to_vec(),
-                }
-            })
-            .collect();
         Ok(Self {
             columns,
             rows,
@@ -64,6 +70,11 @@ impl World3d {
             tiles_round_earth: 2f64.powf(number("zoom")?),
             chunks,
         })
+    }
+
+    /// From the middle of the map to its edges.
+    pub fn half_size(&self) -> Vec3 {
+        Vec3::new(self.columns as f32, 0.0, self.rows as f32) * self.chunk_km / 2.0 + Vec3::Y * 100.0
     }
 
     /// Corner of a chunk in the 3D world. One unit is one kilometre, and the map's middle is 0, 0.
@@ -88,13 +99,13 @@ impl World3d {
 
     /// Drawn height of the ground below a point.
     pub fn ground(&self, at: Vec3) -> f32 {
-        let across = SAMPLES as f32 - 1.0;
         let x = (at.x / self.chunk_km + self.columns as f32 / 2.0).clamp(0.0, self.columns as f32 - 0.001);
         let z = (at.z / self.chunk_km + self.rows as f32 / 2.0).clamp(0.0, self.rows as f32 - 0.001);
-        let heights = &self.chunks[z as usize * self.columns + x as usize].heights;
+        let chunk = &self.chunks[z as usize * self.columns + x as usize];
+        let across = chunk.samples as f32 - 1.0;
         let (u, v) = (x.fract() * across, z.fract() * across);
         let (i, j) = (u as usize, v as usize);
-        let h = |i: usize, j: usize| heights[j.min(SAMPLES - 1) * SAMPLES + i.min(SAMPLES - 1)] as f32;
+        let h = |i: usize, j: usize| chunk.heights[j.min(chunk.samples - 1) * chunk.samples + i.min(chunk.samples - 1)] as f32;
         let top = h(i, j).lerp(h(i + 1, j), u.fract());
         let bottom = h(i, j + 1).lerp(h(i + 1, j + 1), u.fract());
         top.lerp(bottom, v.fract()) / 1000.0 * EXAGGERATION
@@ -106,14 +117,15 @@ mod tests {
     use super::*;
 
     fn world() -> World3d {
-        World3d::load(&crate::terrain_file()).unwrap()
+        World3d::load(&crate::mountains::terrain_file()).unwrap()
     }
 
     #[test]
     fn towns_are_at_their_real_height() {
         let w = world();
         for (name, lat, lon, metres) in
-            [("Shimla", 31.1048, 77.1734, 2200.0), ("Manali", 32.2432, 77.1892, 2050.0), ("Kaza", 32.2260, 78.0710, 3650.0)]
+            [("Shimla", 31.1048, 77.1734, 2200.0), ("Manali", 32.2432, 77.1892, 2050.0), ("Kaza", 32.2260, 78.0710, 3650.0),
+             ("Srinagar", 34.0837, 74.7973, 1585.0), ("Leh", 34.1642, 77.5848, 3500.0), ("Nainital", 29.3919, 79.4542, 2000.0)]
         {
             let ground = w.ground(w.at(lat, lon)) / EXAGGERATION * 1000.0;
             assert!((ground - metres).abs() < 200.0, "{name} is at {ground} m");
@@ -126,8 +138,9 @@ mod tests {
         for row in 0..w.rows {
             for column in 0..w.columns - 1 {
                 let (a, b) = (&w.chunks[row * w.columns + column], &w.chunks[row * w.columns + column + 1]);
-                for j in 0..SAMPLES {
-                    assert_eq!(a.heights[j * SAMPLES + SAMPLES - 1], b.heights[j * SAMPLES]);
+                for j in 0..129 {
+                    let at = |c: &Chunk, i: usize| c.heights[j * (c.samples / 128) * c.samples + i];
+                    assert_eq!(at(a, a.samples - 1), at(b, 0));
                 }
             }
         }
