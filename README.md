@@ -72,10 +72,13 @@ Everything except news and hotel prices works without a key. To add one, copy `.
 
 ## The native Windows map (optional)
 
-<!-- Owned by the snowmap/ work: fill in what it does, what it needs and how to start it. -->
-The repository also has `snowmap/`, the same map as a native Windows app written in Rust. It gets its data from this
-planner. It is not in the download: you need the repository, and each user builds the mountain data once on their own
-computer, because the satellite photo in it may not be passed on. `snowmap/README.md` has the steps.
+There is also a Windows app with the same places, roads, cards and snow clouds, written in Rust. It adds a search box and
+a filter for places within a chosen number of hours from home. It gets its data from this planner, and starts it if needed.
+
+It is not in the download. You need the repository, [Rust](https://rustup.rs), and one run of `weather/build_terrain.py`,
+which makes about 300 MB of mountain data. Everyone has to make their own, because the licence of the satellite photo does
+not allow sharing it. The [snowmap README](https://github.com/singhgnoor/trip-plannar/blob/master/snowmap/README.md) has
+the setup and controls.
 
 ## Make it yours
 

@@ -65,3 +65,12 @@ on the old snow-only map and twelve on this one, taking turns. Middle value, wit
 
 So joining the parts made no clear difference. Other programs were open, which is why single flights vary so much. A
 visible browser window was not measured.
+
+## The native map
+
+`snowmap/` is an optional Windows app in Rust. It holds no trip logic: it asks the same `/api/map` and `/api/place/`
+addresses as the page, so both always agree. Those addresses must therefore stay stable; adding fields is fine. Its own
+[README](https://github.com/singhgnoor/trip-plannar/blob/master/snowmap/README.md) covers its design.
+
+Its author measured about 119 frames a second on an RTX 5060 and 115 on a Radeon 780M, at 2880x1800 with a 120 Hz limit.
+`terrain.bin`, its mountain data, contains EOX pictures and must never be put in a download.
