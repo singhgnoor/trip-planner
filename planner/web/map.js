@@ -1,5 +1,5 @@
 // The 3D map itself: pictures, mountains, roads and the dots of the places.
-import { BANDS, EXAGGERATION, MIN_CM, collection, hours, isNarrow, point, snowTotal } from "./util.js";
+import { $, BANDS, EXAGGERATION, MIN_CM, collection, hours, isNarrow, point, snowTotal } from "./util.js";
 
 const FONT = ["Segoe UI Semibold, Open Sans, sans-serif"];
 const SHARPNESS = [1.5, 1.25, 1].map(r => Math.min(r, devicePixelRatio)).filter((r, i, all) => all.indexOf(r) === i);
@@ -131,9 +131,14 @@ export async function still(map) {
 export { PLACE_DOTS };
 
 // How much of each side of the screen is covered, so the camera can aim at the middle of what is left.
-export function covered({ card = true, panel = false } = {}) {
-  if (isNarrow()) return { top: 0, left: 0, right: 0, bottom: card ? Math.round(innerHeight * 0.5) : 0 };
-  return { top: 0, left: panel ? 320 : 0, right: card ? 390 : 0, bottom: 0 };
+export function covered({ card = true, panel = $("panel").open } = {}) {
+  if (isNarrow()) return { top: 0, left: 0, right: 0, bottom: card ? Math.round(innerHeight * 0.55) : 0 };
+  return { top: 0, left: panel ? 320 : 0, right: card ? 430 : 0, bottom: 0 };
+}
+
+// Fold the panel where it and a card would leave too little of the map.
+export function makeRoom() {
+  if (innerWidth < 1100) $("panel").open = false;
 }
 
 // Moves the camera. MapLibre keeps the old ground height during a flight. freezeElevation makes it take
@@ -145,7 +150,8 @@ export function makePilot(map, calm) {
     if (!settling) return;
     const view = settling, now = map.getCenter();
     settling = null;
-    if (Math.hypot(now.lng - view.center[0], now.lat - view.center[1]) < 0.003 && Math.abs(map.getZoom() - view.zoom) < 0.05) return;
+    const near = 0.003 * 2 ** (10.6 - view.zoom);  // about 7 pixels
+    if (Math.hypot(now.lng - view.center[0], now.lat - view.center[1]) < near && Math.abs(map.getZoom() - view.zoom) < 0.05) return;
     calm.matches ? map.jumpTo(view) : map.easeTo({ ...view, duration: 600, freezeElevation: true });
   });
   return {

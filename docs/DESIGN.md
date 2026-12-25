@@ -33,8 +33,13 @@ so waiting requests would block map tiles. The server answers "working" at once 
 **Serialised Overpass requests.** Hotels, stops and sights share one lock in `planner/parts.py`, because Overpass is a
 free shared service. Queued lookups are dropped when the user moves to another place.
 
-**Limited area for map dots.** Once the map has been still for 0.7 seconds and is zoomed in, the page requests the four
-cached squares around the centre, about 50 km across. Prices are left out because their daily limit is small.
+**Map dots follow the open card.** The map shows only the hotels, stops and sights of the open place, or the stops of the
+open drive, using data the card has already loaded. Moving the map requests nothing. The areas are circles around the
+place: 8 km for hotels, 10 km for stops and 25 km for sights. Only 30 hotels, spaced apart, are drawn until the full
+list is opened, because a big town has hundreds.
+
+**Hotel prices are off.** The price source has never returned a price, so the planner does not ask it, even when a key is
+set. The code remains in `hotels/` and can be tried from the command line.
 
 **Caching.** Forecasts and news are kept for 6 hours, OpenStreetMap data for 30 days and map tiles indefinitely. The map
 library is downloaded once and verified against a known hash.

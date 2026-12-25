@@ -1,6 +1,6 @@
 // The card of one place: its snow, the road ahead, and the parts that load after the click.
-import { $, accessText, button, colourOf, dayText, hours, isNarrow, make, snowTotal } from "./util.js";
-import { NO_KEYS, covered } from "./map.js";
+import { $, accessText, button, colourOf, dayText, hours, make, snowTotal } from "./util.js";
+import { NO_KEYS, covered, makeRoom } from "./map.js";
 import { showSections } from "./sections.js";
 
 function skyText(code) {  // WMO weather codes, as used by Open-Meteo
@@ -46,8 +46,7 @@ export function setUpPlaces(map, data, pilot, dots) {
     const place = byId.get(id), cm = snowTotal(place);
     stop?.abort();
     stop = new AbortController();
-    dots.hideSpot();
-    dots.clearDots();
+    dots.openPlace();
 
     $("name").textContent = place.name;
     $("facts").textContent = [place.state, `${place.elevation_m.toLocaleString("en-IN")} m`,
@@ -81,13 +80,13 @@ export function setUpPlaces(map, data, pilot, dots) {
     $("place").hidden = false;
     $("place").scrollTop = 0;
     $("name").focus({ preventScroll: true });
-    if (isNarrow()) $("panel").open = false;
-    pilot.fly({ center: [place.lon, place.lat], zoom: 10.6, pitch: 64, bearing }, covered(), true);
+    makeRoom();
+    pilot.fly({ center: [place.lon, place.lat], zoom: 10.4, pitch: 60, bearing }, covered(), true);
 
     // A short wait, so skipping through places does not start lookups for each one.
     const { signal } = stop;
     $("sections").replaceChildren();
-    setTimeout(() => signal.aborted || showSections(map, $("sections"), id, signal, dots.showSpot, dots.showSights), 500);
+    setTimeout(() => signal.aborted || showSections(map, $("sections"), id, signal, dots.showSpot, dots.showFound), 500);
   }
 
   function close() {
@@ -96,8 +95,7 @@ export function setUpPlaces(map, data, pilot, dots) {
     pilot.stop();
     $("place").hidden = true;
     $("go").value = "";
-    dots.hideSpot();
-    dots.showSights([]);
+    dots.closePlace();
     map.setFilter("roads-ahead", NO_KEYS);
     map.setFilter("chosen", ["==", ["get", "id"], ""]);
   }

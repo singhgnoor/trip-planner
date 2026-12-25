@@ -146,10 +146,10 @@ class ServerTests(unittest.TestCase):
 
     def test_one_broken_part_leaves_the_others_working(self):
         with (mock.patch.dict(server.PARTS, {"news": None}),
-              mock.patch.object(server.PARTS["hotels"], "for_place", lambda place: {"place": place})):
+              mock.patch.object(server.PARTS["hotels"], "for_place", lambda place, prices: {"place": place, "prices": prices})):
             news = wait_for(lambda: json.loads(self.get("/api/place/news?id=manali")[1]))
             hotels = wait_for(lambda: json.loads(self.get("/api/place/hotels?id=manali")[1]))
-        self.assertEqual((news["state"], hotels), ("failed", {"state": "done", "data": {"place": "manali"}}))
+        self.assertEqual((news["state"], hotels), ("failed", {"state": "done", "data": {"place": "manali", "prices": False}}))
 
     def test_map_without_internet_or_saved_forecast(self):
         with (mock.patch.object(snow, "load_cache", lambda: {"places": {}, "calls": {}}),

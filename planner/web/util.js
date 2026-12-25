@@ -13,6 +13,9 @@ export const collection = features => ({ type: "FeatureCollection", features });
 export const point = (item, properties) => ({ type: "Feature", properties, geometry: { type: "Point", coordinates: [item.lon, item.lat] } });
 export const isNarrow = () => innerWidth <= 700;
 export const dayText = (date, options = { day: "numeric", month: "short" }) => new Date(date).toLocaleDateString("en-IN", options);
+export const distance = km => km < 1 ? `${Math.round(km * 100) * 10} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
+const KINDS = { fuel: "Fuel pump", ev: "EV charger", atm: "ATM" };
+export const kindName = kind => KINDS[kind] || kind[0].toUpperCase() + kind.slice(1);
 export const accessText = text => text.replace("ROAD USUALLY CLOSED", "Road usually closed").replace("check road", "Check road");
 
 export function make(tag, className, ...content) {  // text is always added as text, never as HTML

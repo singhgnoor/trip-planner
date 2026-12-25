@@ -80,7 +80,7 @@ async function start() {
   pointerOver(map, [...PLACE_DOTS, "dots"]);
   $("go").onchange = () => $("go").value && places.choose($("go").value);
   for (const x of document.querySelectorAll(".card .close")) x.onclick = closeCard;
-  for (const back of document.querySelectorAll(".card .back")) back.onclick = () => { places.close(); drive.close(); pilot.fly(overview, covered({ card: false })); };
+  for (const back of document.querySelectorAll(".card .back")) back.onclick = () => { places.close(); drive.close(); pilot.fly(overview, covered({ card: false, panel: false })); };
   addEventListener("keydown", e => {
     if (e.key === "Escape") $("spot").hidden ? closeCard() : dots.hideSpot();
   });

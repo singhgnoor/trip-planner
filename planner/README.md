@@ -24,7 +24,7 @@ Joins the other parts into one page: a 3D map with a card for each place, dots f
 | `/api/map?home=shimla` | Every place with its forecast, and all roads. `home` is optional |
 | `/api/drive?from=shimla&to=narkanda` | Road, time, and the places on the way |
 | `/api/place/<part>?id=manali` | `for_place` of `news`, `things`, `hotels` or `road_stops` |
-| `/api/view/<part>?box=77,32,77.5,32.5` | `in_view` of `hotels` or `road_stops`: west, south, east, north, at most 0.5 degrees |
+| `/api/view/<part>?box=77,32,77.5,32.5` | `in_view` of `hotels` or `road_stops`: west, south, east, north, at most 0.5 degrees. Not used by the page |
 | `/api/drive/stops?from=shimla&to=narkanda` | `road_stops.along` |
 
 The last three can be slow. They answer `{"state": "working"}` until the result is ready, so ask again every second.

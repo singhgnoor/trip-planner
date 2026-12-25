@@ -2,6 +2,7 @@
 
 Hotels, guest houses, homestays, hostels and camps near a place. Locations come from OpenStreetMap
 and need no key. Prices need a key; [RESEARCH.md](RESEARCH.md) says which one and how to get it.
+Prices are untested and the planner does not ask for them; only the command line does.
 
 ```powershell
 .venv\Scripts\python.exe hotels\hotels.py manali

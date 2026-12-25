@@ -111,10 +111,10 @@ def answer(path, question):
         return JOBS.ask((path, start, end), lambda: need("road_stops").along(start, end))
     if path.startswith("/api/place/") and (part := path.removeprefix("/api/place/")) in PARTS:
         place_id = known_place(question, "id")
-        return JOBS.ask((path, place_id), lambda: need(part).for_place(place_id))
+        extra = {"prices": False} if part == "hotels" else {}  # the price source has never worked, so do not ask it
+        return JOBS.ask((path, place_id), lambda: need(part).for_place(place_id, **extra))
     if path in ("/api/view/hotels", "/api/view/road_stops"):
         box, part = view_box(question), path.removeprefix("/api/view/")
-        # No prices here: they have a small daily limit, which panning the map would use up.
         extra = {"prices": False} if part == "hotels" else {}
         return JOBS.ask((path, box), lambda: need(part).in_view(*box, **extra))
     raise NotFound("Not found")

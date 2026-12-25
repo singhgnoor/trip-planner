@@ -1,6 +1,7 @@
-// Hotels, stops and sights as dots on the map. They are map layers, not HTML elements, so they cost little to draw.
-import { $, ask, button, collection, link, make, point, recall, remember } from "./util.js";
-import { HALO, LABEL, covered, still } from "./map.js";
+// Hotels, stops and sights as dots on the map: those of the open place, or the stops along the open drive.
+// They are map layers, not HTML elements, so they cost little to draw.
+import { $, button, collection, distance, isNarrow, kindName, link, make, point, recall, remember } from "./util.js";
+import { HALO, LABEL, covered, makeRoom } from "./map.js";
 
 const GROUPS = {
   stay: ["Places to stay", "#ff8ad1"],
@@ -8,17 +9,38 @@ const GROUPS = {
   help: ["Hospitals, police, repair", "#ff5a5a", ["hospital", "clinic", "pharmacy", "police", "repair"]],
   food: ["Food", "#b7e35a", ["food"]],
   other: ["ATMs, toilets, parking", "#c9b8ff", ["atm", "toilets", "parking"]],
-  sights: ["Things to see at the chosen place", "#5ce1d2"],
+  sights: ["Things to see", "#5ce1d2"],
 };
 const START_ON = { clouds: true, stay: true, fuel: true, help: true, food: false, other: false, sights: true };
-const MIN_ZOOM = 10.5;
-const SQUARE = 0.25;  // degrees; hotels.py and road_stops.py save their data in squares of this size
+const SPOT_ZOOM = 13.5;  // close enough to tell neighbouring hotels apart
 
 const groupOf = item => item.sources ? "sights" : Object.keys(GROUPS).find(g => GROUPS[g][2]?.includes(item.kind)) || "stay";
 
 // Only plain values, because map layers turn anything else into text.
-export const spotFrom = item => ({ lat: item.lat, lon: item.lon, group: groupOf(item), kind: item.kind, name: item.name || "",
+export const spotFrom = item => ({ key: `${item.lat},${item.lon},${item.kind}`, lat: item.lat, lon: item.lon, group: groupOf(item), kind: item.kind, name: item.name || "",
+  where: item.km !== undefined ? `km ${Math.round(item.km)} of the drive` : item.distance_km !== undefined ? `${distance(item.distance_km)} away` : "",
   phone: item.phone || "", website: item.website || item.link || "", hours: item.opening_hours || "" });
+
+// The marker of the picked spot, in the colour of its group.
+function pinImage(colour) {
+  const scale = 2, canvas = make("canvas"), pen = canvas.getContext("2d", { willReadFrequently: true });
+  canvas.width = 34 * scale;
+  canvas.height = 44 * scale;
+  pen.scale(scale, scale);
+  const shape = new Path2D("M17 42C17 42 31 26 31 16A14 14 0 1 0 3 16C3 26 17 42 17 42Z"), hole = new Path2D();
+  hole.arc(17, 16, 5.5, 0, 7);
+  pen.fillStyle = colour;
+  pen.strokeStyle = pen.shadowColor = "#0a1420";
+  pen.fill(shape);
+  pen.lineWidth = 4;
+  pen.stroke(shape);
+  pen.strokeStyle = "#ffffff";
+  pen.lineWidth = 2.2;
+  pen.stroke(shape);
+  pen.fillStyle = "#ffffff";
+  pen.fill(hole);
+  return [pen.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: scale }];
+}
 
 export function setUpDots(map, pilot, showClouds) {
   const on = { ...START_ON, ...recall("layers", {}) };
@@ -26,13 +48,14 @@ export function setUpDots(map, pilot, showClouds) {
 
   // One source for everything: the map works out which tiles of each source are in view on every frame,
   // even for an empty one. So fewer sources, and bigger tiles, mean less work.
-  const sets = { sights: [], drive: [], view: [], spot: [] };
-  const put = (set, items) => {
-    if (!items.length && !sets[set].length) return;
-    sets[set] = items;
-    map.getSource("dots").setData(collection(Object.values(sets).flat()));
-  };
-  const dotsFor = items => items.map(i => { const s = spotFrom(i); return point(s, s); });
+  let atPlace = false, found = {}, drive = [], picked = null, drawn = 0;
+  function draw() {
+    const dots = (atPlace ? Object.values(found).flat() : drive).filter(s => s.key !== picked?.key).map(s => point(s, s));
+    if (picked) dots.push(point(picked, { group: "spot", pin: `pin-${picked.group}`, name: picked.name || kindName(picked.kind) }));
+    if (!dots.length && !drawn) return;
+    drawn = dots.length;
+    map.getSource("dots").setData(collection(dots));
+  }
 
   map.addSource("dots", { type: "geojson", data: collection([]), maxzoom: 10 });
   map.addLayer({ id: "dots", type: "circle", source: "dots", filter: filter(), paint: {
@@ -40,76 +63,46 @@ export function setUpDots(map, pilot, showClouds) {
     "circle-color": ["match", ["get", "group"], ...Object.entries(GROUPS).flatMap(([g, [, colour]]) => [g, colour]), "#fff"] } }, "other");
   map.addLayer({ id: "dots-names", type: "symbol", source: "dots", minzoom: 12.5, filter: filter(),
     layout: { ...LABEL, "text-field": ["get", "name"], "text-size": 11.5 }, paint: HALO }, "other-names");
-  map.addLayer({ id: "spot", type: "circle", source: "dots", filter: ["==", ["get", "group"], "spot"],
-    paint: { "circle-radius": 13, "circle-color": "#ffffff30", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
+  // On top of everything, and shown even when its group is turned off.
+  for (const [group, [, colour]] of Object.entries(GROUPS)) map.addImage(`pin-${group}`, ...pinImage(colour));
+  map.addLayer({ id: "spot", type: "symbol", source: "dots", filter: ["==", ["get", "group"], "spot"],
+    layout: { "icon-image": ["get", "pin"], "icon-anchor": "bottom", "icon-allow-overlap": true, "text-allow-overlap": true, "text-font": LABEL["text-font"],
+      "text-field": ["get", "name"], "text-size": 15, "text-anchor": "left", "text-justify": "left", "text-offset": [1.4, -1.7] }, paint: HALO });
 
   // ---------- one hotel, stop or sight ----------
 
+  function markRow() {
+    for (const row of document.querySelectorAll("[data-spot]")) row.ariaCurrent = row.dataset.spot === picked?.key ? "true" : null;
+  }
+
   function showSpot(spot, fly = false) {
-    put("spot", [point(spot, { group: "spot" })]);
-    const kind = spot.kind[0].toUpperCase() + spot.kind.slice(1);
+    picked = spot;
+    draw();
+    markRow();
+    const kind = kindName(spot.kind);
     $("spot").replaceChildren(
       make("b", "", spot.name || `${kind}, no name on the map`),
-      make("small", "", [spot.name && kind, spot.hours].filter(Boolean).join(" · ")),
+      make("small", "", [spot.name && kind, spot.where, spot.hours].filter(Boolean).join(" · ")),
       ...[spot.phone && link(spot.phone, `tel:${spot.phone.replace(/[^\d+]/g, "")}`), " ", spot.website && link("Open its page", spot.website)].filter(Boolean),
       button("close", "×", hideSpot));
     $("spot").lastChild.ariaLabel = "Close";
     $("spot").hidden = false;
-    if (fly) pilot.fly({ center: [spot.lon, spot.lat], zoom: Math.max(map.getZoom(), 12.5) }, covered({ card: !!document.querySelector(".card:not([hidden])") }));
+    if (!fly) return;
+    makeRoom();
+    pilot.fly({ center: [spot.lon, spot.lat], zoom: Math.max(map.getZoom(), SPOT_ZOOM) },
+      { ...covered(), ...(isNarrow() && { top: 110 }) }, true);  // on a phone, below the box with its name
   }
 
   function hideSpot() {
     $("spot").hidden = true;
-    put("spot", []);
+    picked = null;
+    draw();
+    markRow();
   }
 
   function spotAt({ x, y }, reach = 6) {
     return map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers: ["dots"] })[0]?.properties;
   }
-
-  // ---------- hotels and stops in view ----------
-
-  let timer = null, shown = "", stop = null, view = {};
-  const say = text => { $("looking").textContent = text; $("looking").hidden = !text; };
-  const parts = () => [on.stay && "hotels", (on.fuel || on.help || on.food || on.other) && "road_stops"].filter(Boolean);
-
-  // The four saved squares nearest the middle of the screen: about 50 km across, one small question.
-  function box() {
-    const { lng, lat } = map.getCenter();
-    const [west, south] = [lng, lat].map(v => (Math.round(v / SQUARE) - 1) * SQUARE);
-    return [west, south, west + 2 * SQUARE - 0.0001, south + 2 * SQUARE - 0.0001].join(",");
-  }
-
-  async function look() {
-    const near = map.getZoom() >= MIN_ZOOM, where = box(), wanted = parts();
-    const key = near ? `${where} ${wanted}` : "";
-    if (key === shown) return;
-    shown = key;
-    stop?.abort();
-    if (!near || !wanted.length) { say(""); return; }  // dots stay where they are, small, until the next look
-    const mine = stop = new AbortController();
-    const waitingFor = new Set(wanted), problems = new Set();
-    await Promise.all(wanted.map(async part => {
-      try {
-        const data = await ask(`/api/view/${part}?box=${where}`, { signal: mine.signal, onWait: s => s >= 2 && say("Looking for hotels and stops here…") });
-        await still(map);
-        if (mine.signal.aborted) return;
-        view[part] = data.hotels || data.stops;
-        if (data.complete === false) problems.add("Some hotels or stops here could not be loaded.");
-        put("view", dotsFor(Object.values(view).flat()));
-      } catch (error) {
-        if (!mine.signal.aborted) problems.add(error.message);
-      }
-      waitingFor.delete(part);
-    }));
-    if (mine.signal.aborted) return;
-    say([...problems].join(" "));
-    if (problems.size) shown = "";  // ask again the next time the map moves
-  }
-
-  // Wait until the map has been still for a moment.
-  const lookSoon = () => { clearTimeout(timer); timer = setTimeout(() => map.isMoving() ? lookSoon() : look(), 700); };
-  map.on("moveend", lookSoon);
 
   // ---------- what to show ----------
 
@@ -123,21 +116,20 @@ export function setUpDots(map, pilot, showClouds) {
       remember("layers", on);
       if (key === "clouds") return showClouds(on.clouds);
       for (const layer of ["dots", "dots-names"]) map.setFilter(layer, filter());
-      lookSoon();
     };
     return make("label", "", input, dot, title);
   };
   $("layers").append(toggle("clouds", "Drifting snow clouds", "#f4f9ff"), ...Object.entries(GROUPS).map(([key, [title, colour]]) => toggle(key, title, colour)));
   showClouds(on.clouds);
 
-  // Hundreds of dots make a flight stutter, and they belong to the place being left. They load again on landing.
-  function clearDots() {
-    stop?.abort();
-    shown = "";
-    view = {};
-    put("view", []);
-    put("sights", []);
+  // An open place shows only its own dots; the stops of a drive wait until it is closed.
+  function setPlace(open) {
+    atPlace = open;
+    found = {};
+    hideSpot();
   }
 
-  return { clearDots, showSpot, hideSpot, spotAt, showSights: things => put("sights", dotsFor(things)), showDriveStops: stops => put("drive", dotsFor(stops)) };
+  return { showSpot, hideSpot, spotAt, openPlace: () => setPlace(true), closePlace: () => setPlace(false),
+    showFound(part, items) { found[part] = items.map(spotFrom); draw(); },
+    showDriveStops(stops) { drive = stops.map(spotFrom); draw(); } };
 }

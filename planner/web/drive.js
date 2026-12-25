@@ -1,6 +1,6 @@
 // A drive between two places: the road, the snow on the way, the stops in order and long gaps without fuel.
 import { $, ask, hours, isNarrow, make, snowTotal } from "./util.js";
-import { NO_KEYS, covered } from "./map.js";
+import { NO_KEYS, covered, makeRoom } from "./map.js";
 import { fill, longList, stopRow } from "./sections.js";
 import { placeButton } from "./place.js";
 
@@ -30,7 +30,7 @@ export function setUpDrive(map, data, pilot, dots, places) {
   function frame(route) {  // fit the whole road on the screen
     const bounds = new maplibregl.LngLatBounds(), keys = new Set(route.keys);
     for (const road of data.roads) if (keys.has(road.key)) for (const at of road.line) bounds.extend(at);
-    const sides = covered({ panel: $("panel").open });
+    const sides = covered();
     // Leave a margin around the road, inside the part of the screen that is not covered.
     const padding = Object.fromEntries(Object.entries(sides).map(([side, size]) => [side, size + (isNarrow() ? 35 : 60)]));
     const { zoom } = map.cameraForBounds(bounds, { bearing: 0, pitch: 0, padding });
@@ -51,7 +51,7 @@ export function setUpDrive(map, data, pilot, dots, places) {
     $("drive").hidden = false;
     $("drive").scrollTop = 0;
     $("drive-name").focus({ preventScroll: true });
-    if (isNarrow()) $("panel").open = false;
+    makeRoom();
 
     const question = `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
     let route;
