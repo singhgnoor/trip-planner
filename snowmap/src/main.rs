@@ -9,22 +9,25 @@ use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
+    diagnostic::LogDiagnosticsPlugin,
     render::{
         RenderPlugin,
+        diagnostic::RenderDiagnosticsPlugin,
         render_resource::{AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat},
         renderer::RenderAdapterInfo,
-        settings::{PowerPreference, RenderCreation, WgpuSettings},
+        settings::{Backends, PowerPreference, RenderCreation, WgpuSettings},
         view::screenshot::{Screenshot, save_to_disk},
     },
     shader::ShaderRef,
     window::{MonitorSelection, PresentMode, WindowMode},
 };
-use std::{f32::consts::PI, path::PathBuf, time::Instant};
+use std::{f32::consts::PI, num::NonZeroU32, path::PathBuf, time::Instant};
 use world::{EXAGGERATION, PHOTO_MIPS, SAMPLES, World3d};
 
 /// Grid steps per chunk side, finest first, and how near (km) a chunk must be to use each.
 const DETAIL: [(usize, f32); 5] = [(256, 14.0), (128, 34.0), (64, 75.0), (32, 150.0), (16, f32::MAX)];
 const TOUR_SECONDS: f32 = 150.0;
+const BENCH_TOUR_SECONDS: f32 = 24.0;
 const TOUR_ABOVE: f32 = 5.0; // km over the ground
 
 pub fn terrain_file() -> PathBuf {
@@ -39,6 +42,11 @@ struct Options {
     vsync_off: bool,
     gpu: Option<String>,
     shot: Option<(PathBuf, f32)>,
+    smoothing: Option<u32>,
+    profile: bool,
+    queue: Option<NonZeroU32>,
+    backend: Option<Backends>,
+    calm: bool,
 }
 
 fn options() -> Options {
@@ -49,15 +57,25 @@ fn options() -> Options {
         match arg.as_str() {
             "--bench" => o.bench = Some(value().parse().expect("--bench needs seconds")),
             "--no-vsync" => o.vsync_off = true,
+            "--smoothing" => o.smoothing = Some(value().parse().expect("--smoothing needs 1, 2 or 4")),
+            "--profile" => o.profile = true,
+            "--queue" => o.queue = Some(value().parse().expect("--queue needs 1 to 3")),
+            "--calm" => o.calm = true, // test at the normal flying speed
             "--gpu" => o.gpu = Some(value()),
             // A picture from a point along the tour, 0 to 1.
             "--shot" => o.shot = Some((value().into(), value().parse().expect("--shot needs a path and 0 to 1"))),
             _ => {
-                println!("snowmap [--gpu radeon|nvidia] [--no-vsync] [--bench SECONDS] [--shot FILE.png 0..1]");
+                println!("snowmap [--gpu radeon|nvidia] [--no-vsync] [--smoothing 1|2|4] [--profile] [--queue 1..3] [--calm] [--bench SECONDS] [--shot FILE.png 0..1]");
                 std::process::exit(2);
             }
         }
     }
+    // Settings that measured best on each kind of chip. A separate card has to hand every picture
+    // over to the chip that runs the screen, and a longer queue hides small delays in that step.
+    let built_in = o.gpu.as_ref().is_some_and(|g| g.to_lowercase().contains("radeon"));
+    o.smoothing = o.smoothing.or(Some(if built_in { 1 } else { 4 }));
+    o.queue = o.queue.or(NonZeroU32::new(if built_in { 2 } else { 3 }));
+    o.backend = Some(if built_in { Backends::DX12 } else { Backends::VULKAN });
     o
 }
 
@@ -75,6 +93,7 @@ fn main() {
                     title: "Snow map".into(),
                     mode: WindowMode::BorderlessFullscreen(MonitorSelection::Current),
                     present_mode: if options.vsync_off { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
+                    desired_maximum_frame_latency: options.queue,
                     ..default()
                 }),
                 ..default()
@@ -83,6 +102,7 @@ fn main() {
                 render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
                     power_preference: PowerPreference::HighPerformance, // the RTX, not the built-in chip
                     adapter_name: options.gpu.clone(),
+                    backends: options.backend,
                     ..default()
                 })),
                 ..default()
@@ -90,6 +110,9 @@ fn main() {
     );
     embedded_asset!(app, "terrain.wesl");
     embedded_asset!(app, "sky.wesl");
+    if options.profile {
+        app.add_plugins((RenderDiagnosticsPlugin, LogDiagnosticsPlugin::default()));
+    }
     app.add_plugins((MaterialPlugin::<Ground>::default(), MaterialPlugin::<Sky>::default()))
         .insert_resource(ClearColor(Color::linear_rgb(0.34, 0.52, 0.74)))
         .insert_resource(options)
@@ -273,12 +296,14 @@ fn choose_detail(
     mut pieces: Query<(&mut Piece, &mut Mesh3d)>,
 ) {
     let eye = camera.translation;
+    let mut changes = 0; // a few each frame, as many at once would cause a hitch
     for (mut piece, mut mesh) in &mut pieces {
         let away = eye.distance(eye.clamp(piece.low, piece.high));
         let detail = DETAIL.iter().position(|(_, km)| away < *km).unwrap_or(DETAIL.len() - 1);
         // Wait for a clear change, so a chunk on the border does not flicker between two grids.
         let clear = detail < piece.detail || away > DETAIL[piece.detail].1 * 1.1;
-        if detail != piece.detail && clear {
+        if detail != piece.detail && clear && changes < 6 {
+            changes += 1;
             piece.detail = detail;
             mesh.0 = grids.0[detail].clone();
         }
@@ -321,7 +346,11 @@ fn build_view(
             Camera3d::default(),
             Tonemapping::None, // the photo already has the colours we want
             DebandDither::Disabled,
-            Msaa::Sample4,
+            match options.smoothing {
+                Some(1) => Msaa::Off,
+                Some(2) => Msaa::Sample2,
+                _ => Msaa::Sample4,
+            },
             Projection::Perspective(PerspectiveProjection { fov: 55f32.to_radians(), near: 0.05, far: 900.0, ..default() }),
             Transform::default(),
             Pilot { touring: true, along, velocity: Vec3::ZERO, yaw: 0.0, pitch: -0.3, pace: 1.0, tour },
@@ -386,8 +415,8 @@ fn fly(
     }
 
     if pilot.touring {
-        // The test covers the whole tour, so it meets every kind of view.
-        let seconds = options.bench.unwrap_or(TOUR_SECONDS);
+        // The test flies about six times faster than normal, to be sure of a margin.
+        let seconds = if options.bench.is_some() && !options.calm { BENCH_TOUR_SECONDS } else { TOUR_SECONDS };
         if options.shot.is_none() {
             pilot.along += dt / seconds;
         }
