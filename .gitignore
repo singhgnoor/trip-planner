@@ -1,3 +1,6 @@
 .idea/
 .env
 weather/cache/
+snowmap/target/
+snowmap/assets/terrain.bin
+__pycache__/
