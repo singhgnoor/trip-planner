@@ -54,6 +54,7 @@ pub struct Looks {
     open: Handle<Ribbon>,
     closed: Handle<Ribbon>,
     ahead: Handle<Ribbon>,
+    drive: Handle<Ribbon>,
 }
 
 pub fn build(
@@ -70,13 +71,13 @@ pub fn build(
         open: look(Color::srgb(1.0, 0.86, 0.5), 2.6, 0.0, 0.012),
         closed: look(Color::srgb(1.0, 0.35, 0.3), 2.6, 2.5, 0.013),
         ahead: look(Color::WHITE, 3.8, 0.0, 0.014),
+        drive: look(Color::srgb(0.24, 1.0, 0.71), 5.0, 0.0, 0.015),
     };
-    let half = world.half_size();
     for road in &planner.roads {
         // Follow the ground closely: a point at least every 200 metres.
         let corners: Vec<Vec3> = road.line.iter().map(|[lon, lat]| world.at(*lat, *lon)).collect();
-        if corners.iter().any(|p| p.x.abs() > half.x || p.z.abs() > half.z) {
-            continue; // Sikkim and Arunachal are off this map
+        if corners.iter().any(|p| !world.covers(*p)) {
+            continue; // the mountain data does not reach that far
         }
         let mut points: Vec<Vec3> = Vec::new();
         for pair in corners.windows(2) {
@@ -121,8 +122,8 @@ pub fn build(
     commands.insert_resource(looks);
 }
 
-/// Light up the road onwards from a place.
-pub fn show_ahead(from: Option<usize>, planner: &Planner, looks: &Looks, legs: &mut Query<(&Leg, &mut MeshMaterial3d<Ribbon>)>) {
+/// Light up the road onwards from a place, and the legs of a drive.
+pub fn light_up(from: Option<usize>, drive: &HashSet<&str>, planner: &Planner, looks: &Looks, legs: &mut Query<(&Leg, &mut MeshMaterial3d<Ribbon>)>) {
     let onward: HashSet<&str> = from
         .map(|i| &planner.places[i])
         .into_iter()
@@ -130,7 +131,7 @@ pub fn show_ahead(from: Option<usize>, planner: &Planner, looks: &Looks, legs: &
         .collect();
     for (leg, mut material) in legs {
         let ahead = !leg.closed && leg.key.split('>').all(|end| onward.contains(end));
-        let look = if leg.closed { &looks.closed } else if ahead { &looks.ahead } else { &looks.open };
+        let look = if drive.contains(leg.key.as_str()) { &looks.drive } else if leg.closed { &looks.closed } else if ahead { &looks.ahead } else { &looks.open };
         if material.0 != *look {
             material.0 = look.clone();
         }

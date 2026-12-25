@@ -1,5 +1,5 @@
 //! Snow clouds over places with snow due today or tomorrow, with flakes falling to the ground.
-use crate::{data::{MIN_CM, Planner}, world::World3d};
+use crate::{data::{MIN_CM, Planner}, settings::Settings, world::World3d};
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
@@ -40,6 +40,16 @@ impl Material for Cloud {
     }
 }
 
+#[derive(Component)]
+pub struct Puffs;
+
+pub fn show(settings: Res<Settings>, mut clouds: Query<&mut Visibility, With<Puffs>>) {
+    let wanted = if settings.clouds { Visibility::Inherited } else { Visibility::Hidden };
+    for mut cloud in &mut clouds {
+        cloud.set_if_neq(wanted);
+    }
+}
+
 /// Numbers that look random but are the same every time.
 fn scatter(seed: usize) -> f32 {
     ((seed as f32 * 12.9898).sin() * 43758.547).rem_euclid(1.0)
@@ -53,11 +63,10 @@ pub fn build(
     mut clouds: ResMut<Assets<Cloud>>,
 ) {
     let look = clouds.add(Cloud {});
-    let half = world.half_size();
     for (number, place) in planner.places.iter().enumerate() {
         let cm = place.soon();
         let at = world.at(place.lat, place.lon);
-        if cm < MIN_CM || at.x.abs() > half.x || at.z.abs() > half.z {
+        if cm < MIN_CM || !world.covers(at) {
             continue;
         }
         let at = at.with_y(world.ground(at));
@@ -92,6 +101,6 @@ pub fn build(
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, facts)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, corners)
             .with_inserted_indices(Indices::U32(triangles));
-        commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), Transform::from_translation(at), NoFrustumCulling));
+        commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), Transform::from_translation(at), NoFrustumCulling, Puffs));
     }
 }

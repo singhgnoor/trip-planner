@@ -1,14 +1,17 @@
 //! Everything flat: dots, names, the left panel and the place card.
 use crate::{
-    data::{MIN_CM, Place, Planner, SECTIONS, Section, Service, hours},
-    roads::{Leg, Looks, Ribbon, show_ahead},
-    spots::{GROUPS, Spots},
+    data::{MIN_CM, Near, Place, Planner, SECTIONS, Section, Service, hours},
+    roads::{Leg, Looks, Ribbon, light_up},
+    settings::Settings,
+    spots::{AT_PLACE, GROUPS, ON_DRIVE, ROWS, Spots, group, safe},
     view::{Pose, Rig},
     world::World3d,
 };
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use egui::{Align2, Color32, FontId, RichText, Sense, Stroke, StrokeKind, vec2};
+use serde_json::Value;
+use std::collections::HashSet;
 
 const BANDS: [(f32, Color32, &str); 4] = [
     (MIN_CM, Color32::from_rgb(154, 220, 255), "1-10 cm"),
@@ -17,6 +20,7 @@ const BANDS: [(f32, Color32, &str); 4] = [
     (75.0, Color32::from_rgb(200, 75, 255), "over 75 cm"),
 ];
 pub const PAPER: Color32 = Color32::from_rgb(20, 25, 30);
+pub const LINK: Color32 = Color32::from_rgb(143, 208, 255);
 pub const QUIET: Color32 = Color32::from_rgb(178, 191, 201);
 const CLOSED: Color32 = Color32::from_rgb(255, 120, 108);
 const HOME: Color32 = Color32::from_rgb(255, 194, 26);
@@ -30,9 +34,18 @@ fn colour(cm: f32) -> Color32 {
 
 struct Dot {
     at: Vec3,
+    covered: bool, // is there mountain data here?
     seen: f32,  // 0 when hidden behind a mountain
     label: f32, // fades names in and out
     clear: bool,
+}
+
+/// An open drive between two places.
+struct Trip {
+    from: usize,
+    to: usize,
+    key: String, // "from>to", as the service knows it
+    framed: bool,
 }
 
 #[derive(Resource, Default)]
@@ -49,6 +62,16 @@ pub struct Shown {
     /// The open tab of the card. None is snow and road. It stays the same from place to place.
     pub section: Option<&'static str>,
     spots: Spots,
+    drive: Option<Trip>,
+    drive_spots: Spots,
+    /// The group of stops listed for the drive. None is all of them.
+    drive_group: Option<usize>,
+    wanted_drive: Option<(usize, usize)>,
+    /// What the two menus of the drive planner say.
+    ends: (Option<usize>, Option<usize>),
+    /// What the roads were last lit up for, and the home town the view was last set for.
+    lit: String,
+    seen_from: Option<usize>,
     /// For testing: a hotel, stop or sight to pick as soon as it is known.
     pub pick: Option<String>,
 }
@@ -60,11 +83,17 @@ impl Shown {
 
     /// Escape: let go of the picked spot, then close the card. False if neither was open.
     pub fn back(&mut self) -> bool {
-        if self.spots.unpick() {
+        let spots = if self.chosen.is_some() { &mut self.spots } else { &mut self.drive_spots };
+        if spots.unpick() {
             return true;
         }
-        self.close = self.chosen.is_some();
+        self.close = self.chosen.is_some() || self.drive.is_some();
         self.close
+    }
+
+    pub fn plan(&mut self, from: usize, to: usize) {
+        self.drive_group = Some(1); // fuel first
+        self.wanted_drive = Some((from, to));
     }
 }
 
@@ -106,7 +135,7 @@ pub fn clear_view(world: &World3d, eye: Vec3, at: Vec3) -> bool {
     let steps = 60;
     (1..steps).all(|k| {
         let p = eye.lerp(target, k as f32 / steps as f32);
-        p.y > 10.5 || p.y > world.ground(p)
+        p.y > 12.2 || p.y > world.ground(p)
     })
 }
 
@@ -129,6 +158,7 @@ fn aside(screen: egui::Rect) -> f32 {
 pub fn draw(
     mut contexts: EguiContexts,
     mut shown: ResMut<Shown>,
+    mut settings: ResMut<Settings>,
     planner: Option<Res<Planner>>,
     mut service: ResMut<Service>,
     world: Res<World3d>,
@@ -158,7 +188,7 @@ pub fn draw(
         return Ok(());
     };
     let (camera, eye, rig) = &mut *camera;
-    let half = world.half_size();
+    let saved = settings.clone();
 
     if shown.dots.is_empty() {
         shown.limit = 12.0;
@@ -168,13 +198,18 @@ pub fn draw(
             .iter()
             .map(|p| {
                 let at = world.at(p.lat, p.lon);
-                Dot { at: at.with_y(world.ground(at)), seen: 0.0, label: 0.0, clear: true }
+                Dot { at: at.with_y(world.ground(at)), covered: world.covers(at), seen: 0.0, label: 0.0, clear: true }
             })
             .collect();
     }
+    if shown.seen_from != Some(planner.home) {
+        shown.ends.0 = Some(planner.home);
+        shown.first_look &= shown.chosen.is_some() || shown.drive.is_some();
+        shown.seen_from = Some(planner.home);
+    }
     if !shown.first_look {
         shown.first_look = true;
-        if shown.wanted.is_none() && rig.tour.is_none() {
+        if shown.wanted.is_none() && shown.wanted_drive.is_none() && rig.tour.is_none() {
             // Stand over home and look towards the Himalaya.
             let home = shown.dots[planner.home].at;
             let focus = home + Vec3::new(62.0, 0.0, -78.0);
@@ -183,9 +218,16 @@ pub fn draw(
     }
 
     // ---------- dots and names ----------
-    let mut spots_here = std::mem::take(&mut shown.spots);
-    if let Some(i) = shown.chosen {
-        spots_here.update(&planner.places[i], &mut service, &world);
+    let at_place = shown.chosen.is_some();
+    service.open(shown.chosen.map(|i| planner.places[i].id.clone()).into_iter().chain(shown.drive.as_ref().map(|d| d.key.clone())).collect());
+    // An open place shows only its own dots. The stops of a drive wait until it is closed.
+    let mut spots_here = std::mem::take(if at_place { &mut shown.spots } else { &mut shown.drive_spots });
+    if let Some(trip) = &shown.drive {
+        service.ask(&trip.key, "drive");
+    }
+    let looked_up = shown.chosen.map(|i| (planner.places[i].id.clone(), AT_PLACE)).or(shown.drive.as_ref().map(|d| (d.key.clone(), ON_DRIVE)));
+    if let Some((key, lists)) = looked_up {
+        spots_here.update(&key, lists, &mut service, &world);
         if shown.pick.as_ref().is_some_and(|name| spots_here.pick_named(name, &world)) {
             shown.pick = None;
         }
@@ -204,7 +246,7 @@ pub fn draw(
         let special = i == planner.home || shown.chosen == Some(i);
         let away = position.distance(dot.at);
         let useful = special || (fits(place) && (cm >= MIN_CM || (away < 95.0 && place.kind != "junction")));
-        if !useful || dot.at.x.abs() > half.x || dot.at.z.abs() > half.z {
+        if !useful || !dot.covered {
             dot.seen = 0.0;
             continue;
         }
@@ -227,7 +269,7 @@ pub fn draw(
     let near = |at: egui::Pos2| {
         spots.iter().map(|s| (s.0, s.1.distance(at) - size(s.0, s.2))).filter(|s| s.1 < 9.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|s| s.0)
     };
-    let small = spots_here.on_screen(camera, eye, &world, screen, dt);
+    let small = spots_here.on_screen(camera, eye, &world, screen, &settings.groups, dt);
     let hovered = ctx.pointer_hover_pos().filter(|_| !ctx.egui_wants_pointer_input()).and_then(near);
     let hovered_spot = ctx.pointer_hover_pos().filter(|_| hovered.is_none() && !ctx.egui_wants_pointer_input()).and_then(|at| Spots::near(&small, at));
     if hovered.is_some() || hovered_spot.is_some() {
@@ -296,23 +338,17 @@ pub fn draw(
         pin.draw(&painter);
     }
 
-    left_panel(&ctx, shown, &planner, rig, &mut spots_here.on);
-    compass(&ctx, rig, shown.chosen.is_some());
-    if let Some(chosen) = shown.chosen {
-        let act = card(&ctx, chosen, &planner, &mut service, &mut shown.section, &mut spots_here, &world);
+    left_panel(&ctx, shown, &planner, rig, &mut settings, &mut service);
+    compass(&ctx, rig, shown.chosen.is_some() || shown.drive.is_some());
+    let act = if let Some(chosen) = shown.chosen {
+        card(&ctx, chosen, &planner, &mut service, &mut shown.section, &mut spots_here, &world)
+    } else if let Some(trip) = &shown.drive {
+        drive_card(&ctx, trip, &planner, &mut service, &mut shown.drive_group, &mut spots_here, &world)
+    } else {
+        Act::Stay
+    };
+    if shown.chosen.is_some() || shown.drive.is_some() {
         spots_here.details(&ctx, aside(screen));
-        match if std::mem::take(&mut shown.close) { Act::Close } else { act } {
-            Act::Go(i) => shown.wanted = Some(i),
-            Act::Close => {
-                shown.chosen = None;
-                spots_here.clear();
-                service.open("");
-                if let Some(looks) = &looks {
-                    show_ahead(None, &planner, looks, &mut legs);
-                }
-            }
-            Act::Stay => {}
-        }
     }
 
     // Keep what is picked in the middle of the free part of the map.
@@ -320,7 +356,25 @@ pub fn draw(
         let right = Vec3::new(bearing.cos(), 0.0, bearing.sin());
         at + right * distance * 0.414 * 2.0 * (aside(screen) / screen.height())
     };
-    if let Some(at) = spots_here.fly.take() {
+    let fly = spots_here.fly.take();
+    *(if at_place { &mut shown.spots } else { &mut shown.drive_spots }) = spots_here;
+    match if std::mem::take(&mut shown.close) { Act::Close } else { act } {
+        Act::Go(i) => shown.wanted = Some(i),
+        Act::Drive(from, to) => shown.plan(from, to),
+        Act::Close if at_place => {
+            shown.chosen = None;
+            shown.spots.clear();
+        }
+        Act::Close => {
+            shown.drive = None;
+            shown.drive_spots.clear();
+        }
+        Act::Stay => {}
+    }
+    if *settings != saved {
+        settings.save();
+    }
+    if let Some(at) = fly {
         let (distance, bearing) = (8.0, rig.bearing());
         let focus = centred(at, distance, bearing);
         rig.fly_to(Pose { focus: focus.with_y(world.ground(focus)), distance, bearing, pitch: 0.8 });
@@ -329,11 +383,7 @@ pub fn draw(
     // ---------- choosing a place ----------
     if let Some(i) = shown.wanted.take() {
         shown.chosen = Some(i);
-        spots_here.clear();
-        service.open(&planner.places[i].id);
-        if let Some(looks) = &looks {
-            show_ahead(Some(i), &planner, looks, &mut legs);
-        }
+        shown.spots.clear();
         let here = shown.dots[i].at;
         // Look along the road, towards the snowiest place further on.
         let next = planner.places[i].nearby.iter().filter(|n| n.ahead && !n.closed).filter_map(|n| planner.index.get(&n.id))
@@ -345,7 +395,34 @@ pub fn draw(
         let distance = 42.0;
         rig.fly_to(Pose { focus: centred(here, distance, bearing), distance, bearing, pitch: 0.5 });
     }
-    shown.spots = spots_here;
+
+    // ---------- choosing a drive ----------
+    if let Some((from, to)) = shown.wanted_drive.take() {
+        shown.chosen = None;
+        shown.spots.clear();
+        shown.drive_spots.clear();
+        shown.ends = (Some(from), Some(to));
+        shown.drive = Some(Trip { from, to, key: format!("{}>{}", planner.places[from].id, planner.places[to].id), framed: false });
+    }
+    let reply = shown.drive.as_ref().and_then(|d| service.ready(&d.key, "drive"));
+    let route: HashSet<&str> = reply.into_iter().flat_map(|r| r["keys"].as_array()).flatten().filter_map(|k| k.as_str()).collect();
+    if let Some(trip) = shown.drive.as_mut().filter(|d| !d.framed && !route.is_empty() && shown.chosen.is_none()) {
+        trip.framed = true;
+        // Fit the whole road into the free part of the map, looking north from high up.
+        let ends = planner.roads.iter().filter(|r| route.contains(r.key.as_str())).flat_map(|r| &r.line).map(|[lon, lat]| world.at(*lat, *lon));
+        let (low, high) = ends.fold((Vec3::MAX, Vec3::MIN), |(low, high), p| (low.min(p), high.max(p)));
+        let (size, middle, pitch) = (high - low, (low + high) / 2.0, 1.0f32);
+        let free = (screen.width() - 2.0 * (CARD + EDGE - aside(screen)) - 60.0).max(200.0) / screen.height();
+        let distance = (size.x / (0.828 * free)).max(size.z * pitch.sin() / (0.828 * 0.72)).clamp(12.0, 1000.0) * 1.12;
+        let focus = centred(middle, distance, 0.0);
+        rig.fly_to(Pose { focus: focus.with_y(world.ground(focus)), distance, bearing: 0.0, pitch });
+    }
+    // Light up the road ahead of a place, and the road of a drive.
+    let lit = format!("{:?} {:?} {} {}", shown.chosen, shown.drive.as_ref().map(|d| &d.key), route.len(), planner.home);
+    if let Some(looks) = looks.filter(|_| lit != shown.lit) {
+        light_up(shown.chosen, &route, &planner, &looks, &mut legs);
+        shown.lit = lit;
+    }
     Ok(())
 }
 
@@ -377,18 +454,34 @@ fn compass(ctx: &egui::Context, rig: &mut Rig, card_open: bool) {
     });
 }
 
-fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner, rig: &mut Rig, on: &mut [bool; 6]) {
+/// A menu of all places on the map, by name.
+fn place_menu(ui: &mut egui::Ui, id: &str, chosen: &mut Option<usize>, planner: &Planner, dots: &[Dot]) -> bool {
+    let before = *chosen;
+    let name = chosen.map_or("Choose a place...", |i| planner.places[i].name.as_str());
+    egui::ComboBox::from_id_salt(id).selected_text(name).width(180.0).height(420.0).show_ui(ui, |ui| {
+        let mut all: Vec<usize> = (0..planner.places.len()).filter(|i| dots[*i].covered && planner.places[*i].kind != "junction").collect();
+        all.sort_by_key(|i| &planner.places[*i].name);
+        for i in all {
+            ui.selectable_value(chosen, Some(i), &planner.places[i].name);
+        }
+    });
+    *chosen != before
+}
+
+fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner, rig: &mut Rig, settings: &mut Settings, service: &mut Service) {
     egui::Area::new("about".into()).fixed_pos((18.0, 18.0)).show(ctx, |ui| {
         paper().show(ui, |ui| {
             ui.set_width(264.0);
+            let room = ctx.content_rect().height() - 90.0;
+            egui::ScrollArea::vertical().max_height(room).min_scrolled_height(room).show(ui, |ui| {
             let limit = shown.limit * 60.0;
-            let count = planner.places.iter().filter(|p| p.total() >= MIN_CM && (shown.all_hours || p.minutes.is_some_and(|m| m as f32 <= limit))).count();
+            let count = planner.places.iter().zip(&shown.dots).filter(|(p, dot)| dot.covered && p.total() >= MIN_CM && (shown.all_hours || p.minutes.is_some_and(|m| m as f32 <= limit))).count();
             ui.heading(format!("Snow at {count} places\nin the next {} days", planner.forecast_days));
             ui.add_space(4.0);
             let search = ui.add(egui::TextEdit::singleline(&mut shown.search).hint_text("Go to a place...").desired_width(f32::INFINITY).margin(egui::Margin::symmetric(10, 8)));
             let typed = shown.search.trim().to_lowercase();
             if !typed.is_empty() {
-                let mut found: Vec<usize> = (0..planner.places.len()).filter(|i| planner.places[*i].name.to_lowercase().contains(&typed)).collect();
+                let mut found: Vec<usize> = (0..planner.places.len()).filter(|i| shown.dots[*i].covered && planner.places[*i].name.to_lowercase().contains(&typed)).collect();
                 found.sort_by_key(|i| !planner.places[*i].name.to_lowercase().starts_with(&typed));
                 let enter = search.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let mut go = if enter { found.first().copied() } else { None };
@@ -429,8 +522,45 @@ fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner, rig: &m
             ui.horizontal(|ui| key(ui, Color32::TRANSPARENT, CLOSED, "road usually closed in winter"));
             ui.small(RichText::new("Clouds show snow due today or tomorrow.\nDrag to move, right-drag to turn. Mouse wheel or pinch to zoom.").color(QUIET));
             ui.checkbox(&mut rig.fingers_tilt, "Two-finger scroll tilts the view");
-            egui::CollapsingHeader::new("What to show around a place").show(ui, |ui| {
-                for ((name, colour, _), on) in GROUPS.iter().zip(on) {
+            egui::CollapsingHeader::new("Plan a drive").show(ui, |ui| {
+                egui::Grid::new("ends").num_columns(2).show(ui, |ui| {
+                    ui.label("From");
+                    place_menu(ui, "from", &mut shown.ends.0, planner, &shown.dots);
+                    ui.end_row();
+                    ui.label("To");
+                    place_menu(ui, "to", &mut shown.ends.1, planner, &shown.dots);
+                    ui.end_row();
+                });
+                let ready = shown.ends.0.zip(shown.ends.1).filter(|(from, to)| from != to);
+                if ui.add_enabled(ready.is_some(), egui::Button::new("Show the drive")).clicked() {
+                    let (from, to) = ready.unwrap();
+                    shown.plan(from, to);
+                }
+            });
+            egui::CollapsingHeader::new("Home town").show(ui, |ui| {
+                let mut chosen = Some(planner.home);
+                if place_menu(ui, "home", &mut chosen, planner, &shown.dots) && !service.loading {
+                    settings.home = planner.places[chosen.unwrap()].id.clone();
+                    service.load(&settings.home);
+                }
+                if service.loading {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Working out the drive times...");
+                    });
+                }
+                ui.small(RichText::new("Drive times start here.").color(QUIET));
+            });
+            if let Some(problem) = &service.problem {
+                ui.colored_label(CLOSED, problem);
+            }
+            egui::CollapsingHeader::new("What to show").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut settings.clouds, "");
+                    key(ui, Color32::from_rgb(244, 249, 255), PAPER, "Snow clouds");
+                });
+                ui.small(RichText::new("Around the open place or drive:").color(QUIET));
+                for ((name, colour, _), on) in GROUPS.iter().zip(&mut settings.groups) {
                     ui.horizontal(|ui| {
                         ui.checkbox(on, "");
                         key(ui, *colour, PAPER, name);
@@ -440,6 +570,12 @@ fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner, rig: &m
             for warning in &planner.warnings {
                 ui.colored_label(CLOSED, warning);
             }
+            if ui.button("Back to the full map").clicked() {
+                shown.chosen = None;
+                shown.drive = None;
+                shown.first_look = false;
+            }
+            });
         });
     });
     egui::Area::new("credit".into()).anchor(Align2::LEFT_BOTTOM, vec2(10.0, -6.0)).interactable(false).show(ctx, |ui| {
@@ -457,6 +593,7 @@ fn key(ui: &mut egui::Ui, fill: Color32, ring: Color32, text: &str) {
 enum Act {
     Stay,
     Go(usize),
+    Drive(usize, usize),
     Close,
 }
 
@@ -507,6 +644,9 @@ fn card(ctx: &egui::Context, chosen: usize, planner: &Planner, service: &mut Ser
             if !place.access.is_empty() {
                 ui.colored_label(CLOSED, tidy(&place.access));
             }
+            if chosen != planner.home && place.minutes.is_some() && ui.button("Show the drive here").clicked() {
+                act = Act::Drive(planner.home, chosen);
+            }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 for (key, name) in [(None, "Snow and road")].into_iter().chain(SECTIONS.map(|(key, name)| (Some(key), name))) {
@@ -515,7 +655,7 @@ fn card(ctx: &egui::Context, chosen: usize, planner: &Planner, service: &mut Ser
                     }
                 }
             });
-            let room = ctx.content_rect().height() - 220.0;
+            let room = ctx.content_rect().height() - 260.0;
             egui::ScrollArea::vertical().id_salt((&place.id, *tab)).max_height(room).min_scrolled_height(room).show(ui, |ui| {
                 ui.set_width(CARD - 64.0);
                 match *tab {
@@ -580,8 +720,18 @@ fn road(ui: &mut egui::Ui, place: &Place, planner: &Planner, act: &mut Act) {
     };
     let list: Vec<_> = shown(true).collect();
     title(ui, if list.is_empty() { format!("Nothing further within 4 hours of {}", place.name) } else { format!("If you drive on from {}", place.name) });
-    let mut rows = |ui: &mut egui::Ui, list: Vec<(&crate::data::Near, usize)>| {
-        for (near, i) in list {
+    place_rows(ui, &list, planner, act);
+    let around: Vec<_> = shown(false).take(6).collect();
+    if !around.is_empty() {
+        title(ui, "Other places nearby".into());
+        place_rows(ui, &around, planner, act);
+    }
+    ui.add_space(6.0);
+}
+
+/// Places with their drive time and snow. Clicking one opens it.
+fn place_rows(ui: &mut egui::Ui, list: &[(&Near, usize)], planner: &Planner, act: &mut Act) {
+        for &(near, i) in list {
             let there = &planner.places[i];
             let cm = there.total();
             let note = if !near.access.is_empty() { tidy(&near.access) }
@@ -604,14 +754,126 @@ fn road(ui: &mut egui::Ui, place: &Place, planner: &Planner, act: &mut Act) {
                 *act = Act::Go(i);
             }
         }
-    };
-    rows(ui, list);
-    let around: Vec<_> = shown(false).take(6).collect();
-    if !around.is_empty() {
-        title(ui, "Other places nearby".into());
-        rows(ui, around);
+}
+
+/// The card of a drive: the snow on the way, the stops in order, and long gaps without fuel.
+fn drive_card(ctx: &egui::Context, trip: &Trip, planner: &Planner, service: &mut Service, listed: &mut Option<usize>, spots: &mut Spots, world: &World3d) -> Act {
+    let mut act = Act::Stay;
+    let mut retry = None;
+    egui::Area::new("drive".into()).anchor(Align2::RIGHT_TOP, vec2(-EDGE, EDGE)).show(ctx, |ui| {
+        paper().show(ui, |ui| {
+            ui.set_width(CARD - 48.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    if ui.add(egui::Button::new(RichText::new("×").size(22.0)).frame(false)).on_hover_text("Close").clicked() {
+                        act = Act::Close;
+                    }
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.heading(format!("{} to {}", planner.places[trip.from].name, planner.places[trip.to].name));
+                    });
+                });
+            });
+            let route = match service.sections.get(&(trip.key.clone(), "drive")) {
+                Some(Section::Ready(route)) => route,
+                Some(Section::Failed(problem)) => {
+                    ui.label(RichText::new(problem).color(QUIET));
+                    if ui.button("Try again").clicked() {
+                        retry = Some("drive");
+                    }
+                    return;
+                }
+                _ => {
+                    ui.label(RichText::new("Working out the road...").color(QUIET));
+                    return;
+                }
+            };
+            ui.label(RichText::new(format!("{} km · about {}", route["km"], hours(route["minutes"].as_u64().unwrap_or(0) as u32))).color(QUIET));
+            let room = ctx.content_rect().height() - 170.0;
+            egui::ScrollArea::vertical().id_salt(&trip.key).max_height(room).min_scrolled_height(room).show(ui, |ui| {
+                ui.set_width(CARD - 64.0);
+                let stops: Vec<Near> = route["stops"].as_array().into_iter().flatten().filter_map(|s| serde_json::from_value(s.clone()).ok()).collect();
+                if stops.iter().any(|s| s.closed) {
+                    gap(ui, "Part of this road is usually closed at this time of year, and there is no other way on this map.");
+                }
+                let on_way: Vec<(&Near, usize)> = stops.iter().filter_map(|s| planner.index.get(&s.id).map(|i| (s, *i)))
+                    .filter(|(s, i)| planner.places[*i].kind != "junction" || !s.access.is_empty()).collect();
+                let snowy = on_way.iter().filter(|(_, i)| planner.places[*i].total() >= MIN_CM).count();
+                title(ui, if on_way.iter().all(|(_, i)| planner.places[*i].daily.is_none()) { "On the way (no forecast available)".into() }
+                    else if snowy > 0 { format!("Snow at {snowy} of {} places on the way", on_way.len()) } else { "No snow due on the way".into() });
+                place_rows(ui, &on_way, planner, &mut act);
+
+                title(ui, "Fuel and stops on the way".into());
+                match service.sections.get(&(trip.key.clone(), "drive_stops")) {
+                    Some(Section::Ready(found)) => {
+                        for long in found["fuel_gaps"].as_array().into_iter().flatten().filter_map(|g| g["text"].as_str()) {
+                            gap(ui, long);
+                        }
+                        if found["fuel_gaps"].as_array().is_some_and(|g| g.is_empty()) {
+                            ui.small(RichText::new("No stretch over 40 km without a pump on the map. Pumps can still be shut or dry.").color(QUIET));
+                        }
+                        let name = |g: Option<usize>| g.map_or("Everything", |g| GROUPS[g].0);
+                        egui::ComboBox::from_id_salt("listed").selected_text(name(*listed)).width(230.0).show_ui(ui, |ui| {
+                            for choice in [Some(1), Some(2), Some(3), Some(4), None] {
+                                ui.selectable_value(listed, choice, name(choice));
+                            }
+                        });
+                        let items: Vec<&Value> = found["stops"].as_array().into_iter().flatten()
+                            .filter(|s| listed.is_none_or(|g| group("drive_stops", s["kind"].as_str().unwrap_or("")) == g)).collect();
+                        if items.is_empty() {
+                            ui.label(RichText::new("None on the map along this road.").color(QUIET));
+                        }
+                        spots.rows(ui, name(*listed), "drive_stops", &items, ROWS, world);
+                        if notes(ui, found) {
+                            retry = Some("drive_stops");
+                        }
+                    }
+                    Some(Section::Failed(problem)) => {
+                        ui.label(RichText::new(problem).color(QUIET));
+                        if ui.button("Try again").clicked() {
+                            retry = Some("drive_stops");
+                        }
+                    }
+                    _ => looking(ui),
+                }
+                ui.add_space(6.0);
+                ui.small(RichText::new("Drive times are estimates without snow or traffic. Check the road is open before you leave.").color(QUIET));
+            });
+        });
+    });
+    if let Some(section) = retry {
+        service.retry(&trip.key, section);
     }
-    ui.add_space(6.0);
+    act
+}
+
+/// A warning on a dark orange strip.
+fn gap(ui: &mut egui::Ui, text: &str) {
+    egui::Frame::new().fill(Color32::from_rgb(74, 50, 19)).corner_radius(6).inner_margin(9).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(text).size(14.0));
+    });
+}
+
+fn looking(ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.spinner();
+        ui.label(RichText::new("Looking... the first time can take a minute").color(QUIET));
+    });
+}
+
+/// What the lookup itself wants to say: problems, its date and its credit. True if "Try again" was clicked.
+fn notes(ui: &mut egui::Ui, reply: &Value) -> bool {
+    for message in reply["messages"].as_array().into_iter().flatten().filter_map(|m| m.as_str()).filter(|m| !only_a_count(m)) {
+        ui.small(RichText::new(message).color(QUIET));
+    }
+    let retry = reply["complete"] == false && ui.button("Try again").clicked();
+    if let Some(date) = reply["fetched_at"].as_str() {
+        ui.small(RichText::new(format!("Downloaded {}.", day_name(date))).color(QUIET));
+    }
+    if let Some(credit) = reply["credit"].as_str().filter(|c| !c.is_empty()) {
+        ui.small(RichText::new(credit).italics().color(QUIET));
+    }
+    retry
 }
 
 /// The planner reports how many map squares it has loaded, which means nothing to people.
@@ -619,62 +881,67 @@ fn only_a_count(message: &str) -> bool {
     message.starts_with("Map data: ") && message.contains("squares")
 }
 
-/// News, sights, hotels and stops all arrive as lists, so one routine shows them.
+/// The kinds of road stop, in the order they are listed.
+const STOP_KINDS: [(&str, &str); 11] = [
+    ("fuel", "Fuel pumps"), ("ev", "EV chargers"), ("hospital", "Hospitals"), ("clinic", "Clinics and doctors"), ("pharmacy", "Pharmacies"),
+    ("police", "Police"), ("repair", "Tyre and vehicle repair"), ("atm", "ATMs"), ("food", "Food"), ("toilets", "Toilets"), ("parking", "Parking"),
+];
+
+/// One tab of a place's card: news, sights, hotels or stops.
 fn extra(ui: &mut egui::Ui, place: &str, section: &'static str, service: &mut Service, spots: &mut Spots, world: &World3d) {
-    let text = |v: &serde_json::Value, keys: &[&str]| keys.iter().find_map(|k| v[*k].as_str().filter(|t| !t.is_empty())).unwrap_or("").to_string();
     let mut retry = false;
     match service.sections.get(&(place.to_string(), section)) {
         Some(Section::Ready(reply)) => {
             let list = ["articles", "things", "hotels", "stops"].iter().find_map(|k| reply[*k].as_array());
-            let mut items: Vec<_> = list.into_iter().flatten().collect();
-            if section == "road_stops" {
-                items.sort_by_key(|i| !i["kind"].as_str().is_some_and(|k| k.contains("fuel"))); // pumps first
-            }
-            for message in reply["messages"].as_array().into_iter().flatten().filter_map(|m| m.as_str()) {
-                if only_a_count(message) {
-                    continue;
-                }
-                ui.small(RichText::new(message).color(QUIET));
-            }
-            if reply["complete"] == false {
-                retry = ui.button("Try again").clicked();
-            }
-            if section != "news" {
-                spots.rows(ui, section, &items, world);
-                items.clear();
-            }
-            for item in items.into_iter().take(24) {
-                ui.label(RichText::new(text(item, &["title"])).strong());
-                let date = text(item, &["date"]);
-                let mut facts = vec![
-                    text(item, &["source"]),
-                    if date.is_empty() { date } else { day_name(&date) },
-                    text(item, &["description"]),
-                ];
-                facts.retain(|f| !f.is_empty());
-                ui.small(RichText::new(facts.join(" · ")).color(QUIET));
-                ui.add_space(3.0);
-            }
-            if list.is_none_or(|l| l.is_empty()) {
+            let items: Vec<&Value> = list.into_iter().flatten().collect();
+            if items.is_empty() && reply["complete"] != false {
                 ui.label(RichText::new("Nothing found here.").color(QUIET));
             }
-            let credit = text(reply, &["credit"]);
-            if !credit.is_empty() {
-                ui.small(RichText::new(credit).italics().color(QUIET));
+            match section {
+                "news" => items.iter().take(ROWS).for_each(|item| story(ui, item)),
+                "road_stops" => {
+                    for (kind, name) in STOP_KINDS {
+                        let these: Vec<&Value> = items.iter().copied().filter(|i| i["kind"] == kind).collect();
+                        if !these.is_empty() {
+                            title(ui, format!("{name} ({})", these.len()));
+                            spots.rows(ui, kind, section, &these, 3, world);
+                        }
+                    }
+                }
+                _ => spots.rows(ui, section, section, &items, ROWS, world),
             }
+            ui.add_space(4.0);
+            retry = notes(ui, reply);
         }
         Some(Section::Failed(problem)) => {
             ui.label(RichText::new(if problem.contains("Not found") { "This planner version has no such list yet." } else { problem.as_str() }).color(QUIET));
             retry = ui.button("Try again").clicked();
         }
-        _ => {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(RichText::new("Looking... the first time can take a minute").color(QUIET));
-            });
-        }
+        _ => looking(ui),
     }
     if retry {
         service.retry(place, section);
     }
+}
+
+/// One headline, which opens the article.
+fn story(ui: &mut egui::Ui, item: &Value) {
+    let text = |key: &str| item[key].as_str().unwrap_or("");
+    let headline = text("title");
+    // The same rule as news.py: a viral clip of a road is not road news.
+    let words = headline.to_lowercase();
+    let clip = words.split(|c: char| !c.is_alphanumeric()).any(|w| ["viral", "video", "reel", "reels", "watch"].contains(&w));
+    let urgent = item["topics"].as_array().into_iter().flatten().filter_map(|t| t.as_str()).find(|t| ["road", "landslide"].contains(t));
+    if let Some(tag) = urgent.filter(|_| !clip) {
+        ui.label(RichText::new(format!(" {tag} ")).size(12.5).background_color(Color32::from_rgb(91, 45, 42)));
+    }
+    if safe(text("link")) {
+        ui.hyperlink_to(RichText::new(headline).size(15.0).color(LINK), text("link"));
+    } else {
+        ui.label(headline);
+    }
+    let area = if text("level") == "place" { String::new() } else { format!("{} news: {}", text("level"), text("area")) };
+    let facts: Vec<String> = [day_name(text("date")), text("source").into(), area].into_iter().filter(|f| !f.is_empty()).collect();
+    ui.small(RichText::new(facts.join(" · ")).color(QUIET));
+    ui.add_space(5.0);
 }

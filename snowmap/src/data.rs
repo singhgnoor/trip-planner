@@ -28,6 +28,7 @@ pub struct Day {
 pub struct Near {
     pub id: String,
     pub minutes: u32,
+    #[serde(default)]
     pub ahead: bool,
     pub access: String,
     pub closed: bool,
@@ -109,14 +110,17 @@ type Extra = (String, &'static str, Option<Result<serde_json::Value, String>>);
 #[derive(Resource)]
 pub struct Service {
     port: u16,
+    send_main: mpsc::Sender<Result<Planner, String>>,
     main: Mutex<mpsc::Receiver<Result<Planner, String>>>,
+    /// A new home town was chosen, and its drive times are on their way.
+    pub loading: bool,
     extras: Mutex<mpsc::Receiver<Extra>>,
     send_extra: mpsc::Sender<Extra>,
-    /// What has been asked for so far: (place, section).
+    /// What has been asked for so far: (place, section). For a drive, the place is "from>to".
     pub sections: HashMap<(String, &'static str), Section>,
     pub problem: Option<String>,
-    /// The place whose card is open. Lookups for any other place stop.
-    open: Arc<Mutex<String>>,
+    /// The places and drives whose cards are open. Lookups for any others stop.
+    open: Arc<Mutex<Vec<String>>>,
 }
 
 /// The service this app started, if it was not already running. Stopped when the app closes.
@@ -176,12 +180,14 @@ fn start_service(port: u16) -> Result<(), String> {
     Ok(())
 }
 
-fn load(port: u16) -> Result<Planner, String> {
+fn load(port: u16, mut home: String) -> Result<Planner, String> {
     let began = Instant::now();
     let mut started = false;
     let body = loop {
-        match get(port, "/api/map", Duration::from_secs(90)) {
+        let path = if home.is_empty() { "/api/map".into() } else { format!("/api/map?home={home}") };
+        match get(port, &path, Duration::from_secs(90)) {
             Ok(body) => break body,
+            Err(e) if !home.is_empty() && e.contains("home town") => home.clear(), // no longer in the list
             Err(_) if !started => {
                 start_service(port)?;
                 started = true;
@@ -198,21 +204,38 @@ fn load(port: u16) -> Result<Planner, String> {
 
 /// One question about a place. None means the planner is still working on it.
 fn look_up(port: u16, place: &str, section: &str) -> Result<Option<serde_json::Value>, String> {
-    let body = get(port, &format!("/api/place/{section}?id={place}"), Duration::from_secs(30))?;
+    let path = match (section, place.split_once('>')) {
+        ("drive", Some((from, to))) => format!("/api/drive?from={from}&to={to}"),
+        ("drive_stops", Some((from, to))) => format!("/api/drive/stops?from={from}&to={to}"),
+        _ => format!("/api/place/{section}?id={place}"),
+    };
+    let body = get(port, &path, Duration::from_secs(30))?;
     let mut reply: serde_json::Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
     match reply["state"].as_str() {
         Some("working") => Ok(None),
         Some("failed") => Err(reply["message"].as_str().unwrap_or("The lookup failed").to_string()),
-        _ => Ok(Some(reply["data"].take())),
+        Some(_) => Ok(Some(reply["data"].take())),
+        None => Ok(Some(reply)), // quick questions are answered at once
     }
 }
 
 impl Service {
-    pub fn connect(port: u16) -> Self {
-        let (send, main) = mpsc::channel();
-        std::thread::spawn(move || send.send(load(port)));
+    pub fn connect(port: u16, home: &str) -> Self {
+        let (send_main, main) = mpsc::channel();
         let (send_extra, extras) = mpsc::channel();
-        Self { port, main: Mutex::new(main), extras: Mutex::new(extras), send_extra, sections: HashMap::new(), problem: None, open: default() }
+        let mut service = Self {
+            port, send_main, main: Mutex::new(main), loading: false, extras: Mutex::new(extras), send_extra,
+            sections: HashMap::new(), problem: None, open: default(),
+        };
+        service.load(home);
+        service
+    }
+
+    /// Fetch all places, with drive times from this home town.
+    pub fn load(&mut self, home: &str) {
+        self.loading = true;
+        let (port, home, send) = (self.port, home.to_string(), self.send_main.clone());
+        std::thread::spawn(move || send.send(load(port, home)));
     }
 
     /// Ask for one part of a place's card, unless it is already here or on its way.
@@ -222,11 +245,10 @@ impl Service {
             return;
         }
         self.sections.insert(key, Section::Loading);
-        *self.open.lock().unwrap() = place.to_string();
         let (port, place, send, open) = (self.port, place.to_string(), self.send_extra.clone(), self.open.clone());
         std::thread::spawn(move || {
             let answer = loop {
-                if *open.lock().unwrap() != place {
+                if !open.lock().unwrap().contains(&place) {
                     break None;
                 }
                 match look_up(port, &place, section) {
@@ -239,9 +261,17 @@ impl Service {
         });
     }
 
-    /// The card now shows this place, or none.
-    pub fn open(&mut self, place: &str) {
-        *self.open.lock().unwrap() = place.to_string();
+    /// The cards now show these places and drives.
+    pub fn open(&mut self, keys: Vec<String>) {
+        *self.open.lock().unwrap() = keys;
+    }
+
+    /// An answer, if it has arrived.
+    pub fn ready(&self, place: &str, section: &'static str) -> Option<&serde_json::Value> {
+        match self.sections.get(&(place.to_string(), section)) {
+            Some(Section::Ready(reply)) => Some(reply),
+            _ => None,
+        }
     }
 
     pub fn retry(&mut self, place: &str, section: &'static str) {
@@ -252,8 +282,12 @@ impl Service {
 
 pub fn receive(mut commands: Commands, mut service: ResMut<Service>) {
     let answer = service.main.lock().unwrap().try_recv();
+    service.loading &= answer.is_err();
     match answer {
-        Ok(Ok(planner)) => commands.insert_resource(planner),
+        Ok(Ok(planner)) => {
+            service.problem = None;
+            commands.insert_resource(planner);
+        }
         Ok(Err(problem)) => service.problem = Some(problem),
         Err(_) => {}
     }

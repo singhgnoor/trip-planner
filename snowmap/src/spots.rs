@@ -1,7 +1,7 @@
 //! Hotels, stops and sights of the open place: dots on the map, a pin on the picked one, and their rows in the card.
 use crate::{
-    data::{Place, Section, Service},
-    panel::{PAPER, QUIET, clear_view, outlined},
+    data::Service,
+    panel::{LINK, PAPER, QUIET, clear_view, outlined},
     world::World3d,
 };
 use bevy::prelude::*;
@@ -19,14 +19,16 @@ pub const GROUPS: [(&str, Color32, bool); 6] = [
     ("ATMs, toilets, parking", Color32::from_rgb(201, 184, 255), false),
     ("Things to see", Color32::from_rgb(92, 225, 210), true),
 ];
-/// The sections of the card that have a position, and the name of their list in the planner's answer.
-const LISTS: [(&str, &str); 3] = [("things", "things"), ("hotels", "hotels"), ("road_stops", "stops")];
+/// What a card looks up that has a position: the section, and the name of its list in the planner's answer.
+pub type Lists = &'static [(&'static str, &'static str)];
+pub const AT_PLACE: Lists = &[("things", "things"), ("hotels", "hotels"), ("road_stops", "stops")];
+pub const ON_DRIVE: Lists = &[("drive_stops", "stops")];
 const HOTELS_ON_MAP: usize = 30; // until "Show all"; a big town has hundreds
-const ROWS: usize = 24; // in the card, until "Show all"
+pub const ROWS: usize = 24; // in the card, until "Show all"
 const NAMES: usize = 30;
 const NAMES_WITHIN: f32 = 16.0; // km from the eye
 
-fn group(section: &str, kind: &str) -> usize {
+pub fn group(section: &str, kind: &str) -> usize {
     match (section, kind) {
         ("things", _) => 5,
         ("hotels", _) => 0,
@@ -58,6 +60,34 @@ fn distance(km: f64) -> String {
     if km < 1.0 { format!("{:.0} m away", (km * 100.0).round() * 10.0) } else if km < 10.0 { format!("{km:.1} km away") } else { format!("{km:.0} km away") }
 }
 
+/// Links to a hotel, stop or sight: its website, its phone, and where the facts come from.
+fn links(ui: &mut egui::Ui, item: &Value) {
+    let mut found = vec![];
+    let phone = text(item, "phone").split(';').next().unwrap_or("").trim();
+    if !phone.is_empty() {
+        let digits: String = phone.chars().filter(|c| c.is_ascii_digit() || *c == '+').collect();
+        found.push((phone, format!("tel:{digits}")));
+    }
+    found.push(("Website", text(item, "website").to_string()));
+    for source in item["sources"].as_array().into_iter().flatten() {
+        found.push((text(source, "name"), text(source, "link").to_string()));
+    }
+    found.retain(|(name, address)| !name.is_empty() && safe(address));
+    if !found.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(26.0);
+            for (name, address) in found {
+                ui.hyperlink_to(RichText::new(name).size(13.0).color(LINK), address);
+            }
+        });
+    }
+}
+
+/// Only web pages and phone numbers may be opened. These addresses come from outside.
+pub fn safe(address: &str) -> bool {
+    ["https://", "http://", "tel:"].iter().any(|start| address.to_lowercase().starts_with(start))
+}
+
 /// One hotel, stop or sight.
 #[derive(Clone)]
 struct Spot {
@@ -66,6 +96,7 @@ struct Spot {
     title: String,
     named: bool,
     facts: String,
+    page: String,
     lat: f64,
     lon: f64,
 }
@@ -77,9 +108,10 @@ impl Spot {
         let facts = [
             kind_name(kind),
             item["distance_km"].as_f64().map_or(String::new(), distance),
+            item["km"].as_f64().map_or(String::new(), |km| format!("km {km:.0} of the drive")),
+            item["off_road_km"].as_f64().filter(|km| *km >= 0.2).map_or(String::new(), |km| format!("{km:.1} km off the road")),
             item["elevation_m"].as_f64().map_or(String::new(), |m| format!("{m:.0} m high")),
             text(item, "opening_hours").into(),
-            text(item, "phone").into(),
         ];
         Some(Self {
             key: format!("{section} {lat} {lon} {kind} {name}"),
@@ -87,6 +119,7 @@ impl Spot {
             title: if name.is_empty() { format!("{}, no name on the map", kind_name(kind)) } else { name.into() },
             named: !name.is_empty(),
             facts: facts.into_iter().filter(|f| !f.is_empty()).collect::<Vec<_>>().join(" · "),
+            page: [text(item, "website"), text(item, "link")].into_iter().find(|a| safe(a)).unwrap_or("").into(),
             lat,
             lon,
         })
@@ -129,29 +162,23 @@ struct Dot {
 /// A dot that is on the screen now: its number, where, and how far from the eye.
 pub type OnScreen = (usize, egui::Pos2, f32);
 
+#[derive(Default)]
 pub struct Spots {
     dots: Vec<Dot>,
     /// The place the dots belong to, which lists had arrived, and whether all hotels are shown.
-    made_for: Option<(String, [bool; 3], bool)>,
+    made_for: Option<(String, Vec<bool>, bool)>,
     picked: Option<(Spot, Vec3)>,
     /// Set when a row was clicked: where the camera should go.
     pub fly: Option<Vec3>,
     /// Lists that "Show all" was pressed for.
     all: Vec<&'static str>,
-    pub on: [bool; 6],
     turn: usize,
-}
-
-impl Default for Spots {
-    fn default() -> Self {
-        Self { dots: vec![], made_for: None, picked: None, fly: None, all: vec![], on: GROUPS.map(|g| g.2), turn: 0 }
-    }
 }
 
 impl Spots {
     /// Another place was opened, or the card was closed.
     pub fn clear(&mut self) {
-        *self = Self { on: self.on, ..default() };
+        *self = Self::default();
     }
 
     /// Forget the picked spot. False if there was none.
@@ -173,23 +200,20 @@ impl Spots {
         true
     }
 
-    /// Look up everything around the open place, and make dots of what has arrived.
-    pub fn update(&mut self, place: &Place, service: &mut Service, world: &World3d) {
-        for (section, _) in LISTS {
-            service.ask(&place.id, section);
+    /// Look up everything around the open place or along the open drive, and make dots of what has arrived.
+    pub fn update(&mut self, key: &str, lists: Lists, service: &mut Service, world: &World3d) {
+        for (section, _) in lists {
+            service.ask(key, section);
         }
-        let answer = |section| match service.sections.get(&(place.id.clone(), section)) {
-            Some(Section::Ready(reply)) => Some(reply),
-            _ => None,
-        };
-        let now = Some((place.id.clone(), LISTS.map(|(section, _)| answer(section).is_some()), self.all.contains(&"hotels")));
+        let arrived = lists.iter().map(|(section, _)| service.ready(key, section).is_some()).collect();
+        let now = Some((key.to_string(), arrived, self.all.contains(&"hotels")));
         if self.made_for == now {
             return;
         }
         self.made_for = now;
         let mut old: HashMap<String, Dot> = self.dots.drain(..).map(|d| (d.spot.key.clone(), d)).collect();
-        for (section, list) in LISTS {
-            let Some(items) = answer(section).and_then(|reply| reply[list].as_array()) else { continue };
+        for &(section, list) in lists {
+            let Some(items) = service.ready(key, section).and_then(|reply| reply[list].as_array()) else { continue };
             let mut spots: Vec<Spot> = items.iter().filter_map(|item| Spot::read(section, item)).collect();
             if section == "hotels" && !self.all.contains(&section) {
                 spots = spaced(spots, HOTELS_ON_MAP);
@@ -200,14 +224,14 @@ impl Spots {
         }
     }
 
-    pub fn on_screen(&mut self, camera: &Camera, eye: &GlobalTransform, world: &World3d, screen: egui::Rect, dt: f32) -> Vec<OnScreen> {
+    pub fn on_screen(&mut self, camera: &Camera, eye: &GlobalTransform, world: &World3d, screen: egui::Rect, on: &[bool; 6], dt: f32) -> Vec<OnScreen> {
         let position = eye.translation();
         self.turn += 1;
         let mut found = vec![];
         for (i, dot) in self.dots.iter_mut().enumerate() {
             let picked = self.picked.as_ref().is_some_and(|(spot, _)| spot.key == dot.spot.key);
             let point = camera.world_to_viewport(eye, dot.at).ok().map(|p| egui::pos2(p.x, p.y)).filter(|p| screen.expand(20.0).contains(*p));
-            let Some(point) = point.filter(|_| self.on[dot.spot.group] && !picked) else {
+            let Some(point) = point.filter(|_| on[dot.spot.group] && !picked) else {
                 dot.seen = 0.0;
                 continue;
             };
@@ -288,6 +312,9 @@ impl Spots {
                         ui.set_width(254.0);
                         ui.label(RichText::new(&spot.title).strong());
                         ui.small(RichText::new(&spot.facts).color(QUIET));
+                        if !spot.page.is_empty() {
+                            ui.hyperlink_to(RichText::new("Open its page").size(13.0).color(LINK), &spot.page);
+                        }
                     });
                     close = ui.add(egui::Button::new(RichText::new("×").size(20.0)).frame(false)).on_hover_text("Close").clicked();
                 });
@@ -298,13 +325,13 @@ impl Spots {
         }
     }
 
-    /// The rows of one list. Clicking a row shows it on the map.
-    pub fn rows(&mut self, ui: &mut egui::Ui, section: &'static str, items: &[&Value], world: &World3d) {
-        let all = self.all.contains(&section);
-        if section == "hotels" && !all && items.len() > HOTELS_ON_MAP {
+    /// The rows of one list, which has a name of its own so that "Show all" knows it. Clicking a row shows it on the map.
+    pub fn rows(&mut self, ui: &mut egui::Ui, list: &'static str, section: &str, items: &[&Value], first: usize, world: &World3d) {
+        let all = self.all.contains(&list);
+        if list == "hotels" && !all && items.len() > HOTELS_ON_MAP {
             ui.small(RichText::new(format!("The map shows {HOTELS_ON_MAP} of {}, spread out. Show all is below the list.", items.len())).color(QUIET));
         }
-        for item in items.iter().take(if all { usize::MAX } else { ROWS }) {
+        for item in items.iter().take(if all { usize::MAX } else { first }) {
             let Some(spot) = Spot::read(section, item) else { continue };
             let picked = self.picked.as_ref().is_some_and(|(p, _)| p.key == spot.key);
             let wide = ui.available_width();
@@ -331,9 +358,13 @@ impl Spots {
             if !about.is_empty() {
                 ui.small(RichText::new(about).color(QUIET));
             }
+            if let Some(freezes) = item["freezes"]["text"].as_str() {
+                ui.small(format!("Freezes: {freezes} ({})", text(&item["freezes"], "source")));
+            }
+            links(ui, item);
         }
-        if !all && items.len() > ROWS && ui.button(format!("Show all {}", items.len())).clicked() {
-            self.all.push(section);
+        if !all && items.len() > first && ui.button(format!("Show all {}", items.len())).clicked() {
+            self.all.push(list);
         }
     }
 }

@@ -6,6 +6,7 @@ mod data;
 mod mountains;
 mod panel;
 mod roads;
+mod settings;
 mod spots;
 mod touchpad;
 mod view;
@@ -48,11 +49,12 @@ struct Options {
     select: Option<String>,
     section: Option<String>,
     pick: Option<String>,
+    drive: Option<String>,
     without: Vec<String>,
 }
 
 const HELP: &str = "snowmap [--port 8000] [--gpu radeon|nvidia] [--select PLACE_ID]
-For testing: [--bench SECONDS] [--calm] [--no-vsync] [--smoothing 1|2|4] [--queue 1..3] [--profile] [--shot FILE.png] [--section NAME] [--pick NAME] [--without clouds|roads|panel]";
+For testing: [--bench SECONDS] [--calm] [--no-vsync] [--smoothing 1|2|4] [--queue 1..3] [--profile] [--shot FILE.png] [--section NAME] [--pick NAME] [--drive FROM>TO] [--without clouds|roads|panel]";
 
 fn options() -> Options {
     let mut o = Options { port: 8000, ..default() };
@@ -64,6 +66,7 @@ fn options() -> Options {
             "--gpu" => o.gpu = Some(value()),
             "--select" => o.select = Some(value()),
             "--section" => o.section = Some(value()),
+            "--drive" => o.drive = Some(value()),
             "--pick" => o.pick = Some(value()), // a hotel, stop or sight near the selected place
             "--without" => o.without.push(value()), // leave out clouds, roads or panel, to see what each costs
             "--no-vsync" => o.vsync_off = true,
@@ -114,8 +117,10 @@ fn main() {
     };
     let mut world = world;
     // Without it the map still works, but ends in haze.
+    world.east = World3d::load(&mountains::east_file()).ok().map(Box::new);
     world.horizon = World3d::load(&mountains::horizon_file()).ok().map(Box::new);
     touchpad::watch();
+    let settings = settings::Settings::load();
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -154,7 +159,8 @@ fn main() {
         MaterialPlugin::<clouds::Cloud>::default(),
     ))
     .insert_resource(ClearColor(Color::linear_rgb(0.34, 0.52, 0.74)))
-    .insert_resource(data::Service::connect(options.port))
+    .insert_resource(data::Service::connect(options.port, &settings.home))
+    .insert_resource(settings)
     .insert_resource(options)
     .insert_resource(world)
     .init_resource::<panel::Shown>()
@@ -166,7 +172,8 @@ fn main() {
         (
             data::receive,
             (roads::build.run_if(drawn("roads")), clouds::build.run_if(drawn("clouds")), begin)
-                .run_if(resource_added::<data::Planner>),
+                .run_if(first_answer),
+            clouds::show,
             keys,
             view::control,
             mountains::choose_detail,
@@ -220,6 +227,13 @@ fn show_logo(_main_thread: NonSendMarker, mut done: Local<bool>) {
     }
 }
 
+/// True once, when the planner's first answer arrives. Another home town brings a new answer, but the same roads.
+fn first_answer(planner: Option<Res<data::Planner>>, mut done: Local<bool>) -> bool {
+    let first = planner.is_some() && !*done;
+    *done |= first;
+    first
+}
+
 fn drawn(part: &'static str) -> impl Fn(Res<Options>) -> bool + Clone {
     move |options| !options.without.iter().any(|w| w == part)
 }
@@ -262,6 +276,12 @@ fn begin(
         rig.tour_seconds = if options.calm { view::TOUR_SECONDS } else { 30.0 };
         rig.tour = Some(0.0);
         frames.show = true;
+    }
+    if let Some((from, to)) = options.drive.as_ref().and_then(|d| d.split_once('>')) {
+        if let (Some(from), Some(to)) = (planner.index.get(from), planner.index.get(to)) {
+            shown.plan(*from, *to);
+            shown.pick = options.pick.clone();
+        }
     }
     if let Some(i) = options.select.as_ref().and_then(|id| planner.index.get(id)) {
         shown.choose(*i);

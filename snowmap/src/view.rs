@@ -203,7 +203,8 @@ pub fn control(
     }
     let beyond = if world.horizon.is_some() { 700.0 } else { -12.0 };
     let edge = world.half_size() + Vec3::new(beyond, 0.0, beyond);
-    rig.aim.focus = (rig.aim.focus + move_by).clamp(-edge, edge);
+    let far = world.east.as_ref().map_or(edge, |e| world.east_corner(e, e.columns, e.rows).max(edge));
+    rig.aim.focus = (rig.aim.focus + move_by).clamp(-edge, far);
     rig.aim.pitch = rig.aim.pitch.clamp(LOWEST_VIEW, TOP_VIEW);
 
     // ---------- where the view is this frame ----------

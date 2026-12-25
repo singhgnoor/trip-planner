@@ -5,4 +5,5 @@ cache/
 dist/
 snowmap/target/
 snowmap/assets/*.bin
+snowmap/settings.json
 __pycache__/

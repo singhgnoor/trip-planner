@@ -10,6 +10,7 @@ struct Params {
     skirt_km: f32,
     outside: f32,
     fades: f32,
+    east: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: Params;
@@ -50,7 +51,9 @@ fn fragment(in: Varying) -> @location(0) vec4<f32> {
     // Haze thins out as the camera climbs, so the whole region stays clear from high up.
     let reach = 230.0 + view.world_position.y * 3.0;
     let haze = 1.0 - exp(-pow(away / reach, 1.7));
-    if (params.outside > 0.5 && from_edge > 0.0) { discard; }  // the sharp map goes here
+    let at = in.world.xz;
+    let in_east = all(at > params.east.xy) && all(at < params.east.zw);
+    if (params.outside > 0.5 && (from_edge > 0.0 || in_east)) { discard; }  // the sharp maps go here
     // With nothing beyond, the map melts into the haze instead of stopping dead.
     let edge = params.fades * (1.0 - smoothstep(2.0, 45.0, from_edge));
     // Must match the horizon colour in sky.wesl.

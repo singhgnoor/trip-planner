@@ -22,6 +22,10 @@ pub fn terrain_file() -> PathBuf {
     crate::data::project().join("snowmap/assets/terrain.bin")
 }
 
+pub fn east_file() -> PathBuf {
+    crate::data::project().join("snowmap/assets/east.bin")
+}
+
 pub fn horizon_file() -> PathBuf {
     crate::data::project().join("snowmap/assets/horizon.bin")
 }
@@ -34,6 +38,7 @@ struct Params {
     skirt_km: f32,
     outside: f32, // 1 for the land around the map, which leaves a hole for it
     fades: f32,   // 1 if nothing lies beyond, so the edge should melt into the haze
+    east: Vec4,   // the eastern map: lowest x and z, then highest
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
@@ -155,6 +160,11 @@ pub fn build(
     let size = world.chunk_km;
     let half = world.half_size();
     let fades = if world.horizon.is_some() { 0.0 } else { 1.0 };
+    let mut east = world.east.take();
+    let east_edges = east.as_ref().map_or(Vec4::ZERO, |e| {
+        let (low, high) = (world.east_corner(e, 0, 0), world.east_corner(e, e.columns, e.rows));
+        Vec4::new(low.x, low.z, high.x, high.z)
+    });
     // One stack of textures for each kind of chunk.
     let mut pile = |chunks: &mut Vec<Chunk>, samples: usize, chunk_km: f32, outside: f32| {
         let mut layers = 0;
@@ -194,6 +204,7 @@ pub fn build(
                 skirt_km: if outside > 0.0 { 4.0 } else { 0.6 },
                 outside,
                 fades,
+                east: east_edges,
             },
             heights: images.add(heights),
             photo: images.add(photo),
@@ -201,11 +212,16 @@ pub fn build(
     };
     let stacks = [pile(&mut world.chunks, 257, size, 0.0), pile(&mut world.chunks, 129, size, 0.0)];
 
-    let mut used = [0, 0];
-    for row in 0..world.rows {
-        for column in 0..world.columns {
-            let corner = world.corner(column, row);
-            let chunk = &world.chunks[row * world.columns + column];
+    let mut maps = vec![(stacks, (0..world.chunks.len()).map(|n| (&world.chunks[n], world.corner(n % world.columns, n / world.columns))).collect::<Vec<_>>())];
+    if let Some(east) = &mut east {
+        let stacks = [pile(&mut east.chunks, 257, size, 0.0), pile(&mut east.chunks, 129, size, 0.0)];
+        let east = &*east;
+        maps.push((stacks, (0..east.chunks.len()).map(|n| (&east.chunks[n], world.east_corner(east, n % east.columns, n / east.columns))).collect()));
+    }
+    for (stacks, chunks) in &maps {
+        let mut used = [0, 0];
+        for (chunk, corner) in chunks {
+            let corner = *corner;
             let kind = if chunk.samples == 257 { 0 } else { 1 };
             let layer = used[kind];
             used[kind] += 1;
@@ -224,6 +240,8 @@ pub fn build(
         }
     }
 
+    drop(maps);
+    world.east = east;
     if let Some(mut far) = world.horizon.take() {
         let scale = (world.tiles_across() / far.tiles_across()) as f32;
         let size = size * scale;

@@ -23,6 +23,8 @@ pub struct World3d {
     tile_y0: f64,
     tiles_round_earth: f64,
     pub chunks: Vec<Chunk>,
+    /// Sikkim, Arunachal and the plains below them, far to the east but on the same grid.
+    pub east: Option<Box<World3d>>,
     /// Coarser land all around, so the map does not end at an edge.
     pub horizon: Option<Box<World3d>>,
 }
@@ -71,6 +73,7 @@ impl World3d {
             tile_y0: number("y0")?,
             tiles_round_earth: 2f64.powf(number("zoom")?),
             chunks,
+            east: None,
             horizon: None,
         })
     }
@@ -93,6 +96,25 @@ impl World3d {
             0.0,
             (((far.tile_y0 + row as f64) * scale - self.tile_y0) as f32 - self.rows as f32 / 2.0) * self.chunk_km,
         )
+    }
+
+    /// How many chunks another map on the same grid lies to the east and south of this one.
+    fn offset(&self, other: &World3d) -> (f32, f32) {
+        ((other.tile_x0 - self.tile_x0) as f32, (other.tile_y0 - self.tile_y0) as f32)
+    }
+
+    /// Corner of one of the eastern map's chunks, in this map's own kilometres.
+    pub fn east_corner(&self, east: &World3d, column: usize, row: usize) -> Vec3 {
+        let (x, z) = self.offset(east);
+        self.corner(0, 0) + Vec3::new(x + column as f32, 0.0, z + row as f32) * self.chunk_km
+    }
+
+    /// Is there detailed land here?
+    pub fn covers(&self, at: Vec3) -> bool {
+        let half = self.half_size();
+        let inside = |low: Vec3, high: Vec3| (low.x..=high.x).contains(&at.x) && (low.z..=high.z).contains(&at.z);
+        inside(-half, half)
+            || self.east.as_ref().is_some_and(|e| inside(self.east_corner(e, 0, 0), self.east_corner(e, e.columns, e.rows)))
     }
 
     /// Corner of a chunk in the 3D world. One unit is one kilometre, and the map's middle is 0, 0.
@@ -119,6 +141,13 @@ impl World3d {
     pub fn ground(&self, at: Vec3) -> f32 {
         let (x, z) = (at.x / self.chunk_km + self.columns as f32 / 2.0, at.z / self.chunk_km + self.rows as f32 / 2.0);
         let inside = (0.0..self.columns as f32).contains(&x) && (0.0..self.rows as f32).contains(&z);
+        if let Some(east) = self.east.as_ref().filter(|_| !inside) {
+            let (dx, dz) = self.offset(east);
+            let (x, z) = (x - dx, z - dz);
+            if (0.0..east.columns as f32).contains(&x) && (0.0..east.rows as f32).contains(&z) {
+                return east.height_at(x, z);
+            }
+        }
         if let Some(far) = self.horizon.as_ref().filter(|_| !inside) {
             let scale = self.tiles_round_earth / far.tiles_round_earth;
             return far.height_at(
