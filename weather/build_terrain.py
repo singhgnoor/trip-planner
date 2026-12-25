@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-import server
+import tiles
 
 WEST, EAST, SOUTH, NORTH = 75.6, 79.0, 30.4, 33.2
 ZOOM = 11            # one chunk is one tile at this zoom, about 16.6 km wide
@@ -34,11 +34,11 @@ Y0, Y1 = int(tile_y(NORTH, ZOOM)), int(tile_y(SOUTH, ZOOM))
 
 
 def download(job):
-    server.map_tile(*job)
+    tiles.map_tile(*job)
 
 
 def height_tile(x, y):
-    rgb = np.asarray(Image.open(io.BytesIO(server.map_tile("terrain", ZOOM, x, y))).convert("RGB"), dtype=np.float32)
+    rgb = np.asarray(Image.open(io.BytesIO(tiles.map_tile("terrain", ZOOM, x, y))).convert("RGB"), dtype=np.float32)
     return rgb[..., 0] * 256 + rgb[..., 1] + rgb[..., 2] / 256 - 32768
 
 
@@ -83,7 +83,7 @@ def photo(args):
     image = np.zeros((512, 512, 3), dtype=np.float32)
     for dy in range(2):
         for dx in range(2):
-            tile = Image.open(io.BytesIO(server.map_tile("bare", ZOOM + 1, x * 2 + dx, y * 2 + dy))).convert("RGB")
+            tile = Image.open(io.BytesIO(tiles.map_tile("bare", ZOOM + 1, x * 2 + dx, y * 2 + dy))).convert("RGB")
             image[dy * 256:dy * 256 + 256, dx * 256:dx * 256 + 256] = np.asarray(tile)
     down, right = np.gradient(heights, 65)
     light = (right * 0.5 + down * 0.5 + 0.707) / np.sqrt(right ** 2 + down ** 2 + 1)

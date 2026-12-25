@@ -24,6 +24,8 @@ CACHE = HERE / "cache" / "news.json"
 SAMPLES = HERE / "samples" / "articles.json"
 GNEWS = "https://gnews.io/api/v4/search"
 NOMINATIM = "https://nominatim.openstreetmap.org/reverse"
+CREDIT = ("News by GNews (gnews.io). Free plan: 12 hours behind, last 30 days. "
+          "District names (c) OpenStreetMap contributors.")
 AGENT = {"User-Agent": "trip-planner/0.1 (personal, non-commercial)"}
 LOCK = threading.Lock()  # one request at a time: the free plan allows one per second
 
@@ -250,7 +252,7 @@ def for_place(place_id, refresh=False, sample=False):
     places, config = load_places(), load_json(HERE / "config.json")
     place = places[place_id]
     result = {"place_id": place_id, "level": None, "articles": [], "fetched_at": None,
-              "stale": False, "sample": sample, "messages": []}
+              "stale": False, "sample": sample, "messages": [], "credit": CREDIT}
     with LOCK:
         if sample:
             samples = load_json(SAMPLES)
@@ -309,7 +311,7 @@ def main():
             print(f"\nNEWS FOR {a['level'].upper()}: {a['area']}")
         tags = f"  [{', '.join(a['topics'])}]" if a["topics"] else ""
         print(f"\n  {a['title']}{tags}\n  {a['date'][:10]}, {a['source']}\n  {a['description']}\n  {a['link']}")
-    print("\nNews by GNews (gnews.io). Free plan: 12 hours behind, last 30 days.")
+    print(f"\n{CREDIT}")
 
 
 if __name__ == "__main__":

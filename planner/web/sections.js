@@ -1,0 +1,130 @@
+// The parts of the card that are looked up after a click: news, things to do, places to stay and stops.
+// Each one loads on its own, so a slow or broken one never holds up the others.
+import { ask, button, dayText, link, make } from "./util.js";
+import { spotFrom } from "./dots.js";
+
+const FIRST = 8;  // rows shown before "Show all"
+const km = n => `${n < 10 ? n.toFixed(1) : Math.round(n)} km`;
+const capital = text => text[0].toUpperCase() + text.slice(1);
+const STOP_KINDS = { fuel: "Fuel pumps", ev: "EV chargers", hospital: "Hospitals", clinic: "Clinics and doctors", pharmacy: "Pharmacies",
+  police: "Police", repair: "Tyre and vehicle repair", atm: "ATMs", food: "Food", toilets: "Toilets", parking: "Parking" };
+
+export function longList(rows, first = FIRST) {
+  const box = make("div", "", ...rows.slice(0, first));
+  if (rows.length > first) {
+    const more = button("quiet", `Show all ${rows.length}`, () => more.replaceWith(...rows.slice(first)));
+    box.append(more);
+  }
+  return box;
+}
+
+// One result with a name that shows it on the map, and its links.
+export function spotRow(item, details, links, showSpot, ...extra) {
+  const row = make("div", "row", button("", "", () => showSpot(spotFrom(item), true)));
+  row.firstChild.append(item.name || `${capital(item.kind)}, no name on the map`, make("small", "", details));
+  const found = links.filter(Boolean);
+  row.append(...extra.filter(Boolean));
+  if (found.length) row.append(make("div", "links", ...found));
+  return row;
+}
+
+export const contact = item => [
+  item.phone && link(item.phone.split(";")[0].trim(), `tel:${item.phone.split(";")[0].replace(/[^\d+]/g, "")}`),
+  item.website && link("Website", item.website)];
+
+const DRAW = {
+  news(data) {
+    return { count: data.articles.length, none: "No recent news about this place or its area.", rows: data.articles.map(a => {
+      const urgent = a.topics.filter(t => t === "road" || t === "landslide");
+      const area = a.level === "place" ? "" : ` · ${a.level} news: ${a.area}`;
+      return make("div", "row", ...urgent.slice(0, 1).map(t => make("span", "tag", t)), link(a.title, a.link) || a.title,
+        make("small", "", `${dayText(a.date, { day: "numeric", month: "short", year: "numeric" })} · ${a.source}${area}`));
+    }) };
+  },
+
+  things(data, showSpot) {
+    const total = Object.values(data.found).reduce((a, b) => a + b, 0);
+    return { count: total, none: `Nothing found within ${data.radius_km} km.`,
+      note: total > data.things.length ? `The best known ${data.things.length} of ${total} within ${data.radius_km} km.` : "",
+      rows: data.things.map(t => spotRow(t,
+        [capital(t.kind), `${km(t.distance_km)} away`, t.elevation_m && `${t.elevation_m.toLocaleString("en-IN")} m`].filter(Boolean).join(" · "),
+        t.sources.map(s => link(s.name, s.link)), showSpot,
+        t.description && make("p", "", t.description),
+        t.freezes && make("p", "", `Freezes: ${t.freezes.text} (${t.freezes.source})`))) };
+  },
+
+  hotels(data, showSpot) {
+    const rupees = p => new Intl.NumberFormat("en-IN", { style: "currency", currency: p.currency, maximumFractionDigits: 0 }).format(p.per_night);
+    return { count: data.hotels.length, none: `No places to stay are on the map within ${data.radius_km} km.`,
+      note: data.prices.available
+        ? `Prices: ${data.prices.source}, ${data.prices.checkin} to ${data.prices.checkout}, ${data.prices.adults} adults. ${data.prices.reason || ""}`
+        : `No prices. ${data.prices.reason}`,
+      rows: data.hotels.map(h => spotRow(h, `${capital(h.kind)} · ${km(h.distance_km)} away`, contact(h), showSpot,
+        h.price && make("p", h.price.stale ? "old" : "", `${rupees(h.price)} a night${h.price.extra_at_hotel?.length ? " + extra to pay there" : ""}, seen ${dayText(h.price.fetched_at, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${h.price.stale ? " (old price)" : ""}`))) };
+  },
+
+  road_stops(data, showSpot) {
+    const body = Object.entries(STOP_KINDS).flatMap(([kind, title]) => {
+      const stops = data.stops.filter(s => s.kind === kind);
+      if (!stops.length) return [];
+      return [make("h4", "", `${title} (${stops.length})`), longList(stops.map(s => stopRow(s, `${km(s.distance_km)} away`, showSpot)), 3)];
+    });
+    return { count: data.stops.length, none: `No stops are on the map within ${data.radius_km} km.`, body,
+      note: `No fuel prices. ${data.fuel_prices.reason}` };
+  },
+};
+
+export function stopRow(stop, where, showSpot) {
+  const details = [where, stop.details.fuels?.join(", "), stop.opening_hours].filter(Boolean).join(" · ");
+  return spotRow({ ...stop, name: stop.name || `${STOP_KINDS[stop.kind].replace(/s$/, "")}, no name on the map` }, details, contact(stop), showSpot);
+}
+
+// What the part itself wants to say: old data, missing data, dates and credits.
+export function notes(data, tryAgain) {
+  const messages = (data.messages || []).filter(m => !/^Map data: \d+ squares/.test(m));  // only a progress count
+  const saved = data.fetched_at && `Downloaded ${dayText(data.fetched_at, { day: "numeric", month: "short", year: "numeric" })}.`;
+  return [
+    ...messages.map(m => make("p", data.stale || data.complete === false ? "small old" : "small", m)),
+    data.complete === false ? button("quiet", "Try again", tryAgain) : null,
+    make("p", "small", [saved, data.credit].filter(Boolean).join(" ")),
+  ].filter(Boolean);
+}
+
+export const waiting = seconds => seconds < 10 ? "Looking…"
+  : `Still looking (${seconds} s). The first look at a place can take over a minute, because the free services are slow.`;
+
+// Fills one box with one lookup. draw(data) returns the nodes to show.
+export async function fill(box, address, signal, draw, onState = () => {}) {
+  const again = () => fill(box, address, signal, draw, onState);
+  const status = make("p", "", waiting(0));
+  box.replaceChildren(status);
+  onState("looking…");
+  try {
+    const data = await ask(address, { signal, onWait: seconds => { status.textContent = waiting(seconds); } });
+    box.replaceChildren(...draw(data), ...notes(data, again));
+    return data;
+  } catch (error) {
+    if (signal.aborted) return null;
+    console.error(address, error);
+    box.replaceChildren(make("p", "shut", error.message), button("quiet", "Try again", again));
+    onState("not available");
+    return null;
+  }
+}
+
+const SECTIONS = [["news", "News"], ["things", "Things to do"], ["hotels", "Places to stay"], ["road_stops", "Fuel and other stops"]];
+
+export function showSections(container, placeId, signal, showSpot, onThings) {
+  container.replaceChildren(...SECTIONS.map(([part, title]) => {
+    const count = make("span", "count"), box = make("div", "");
+    const section = make("details", "section fold", make("summary", "", make("h3", "", title), count), box);
+    fill(box, `/api/place/${part}?id=${encodeURIComponent(placeId)}`, signal, data => {
+      const { count: total, none, note, rows, body } = DRAW[part](data, showSpot);
+      count.textContent = data.stale ? `${total}, old data` : data.complete === false ? (total ? `${total} so far` : "not loaded") : total || "none";
+      if (part === "things") onThings(data.things);
+      const empty = total || data.complete === false || !data.fetched_at ? null : make("p", "", none);
+      return [note && make("p", "small", note), empty, ...(body || [longList(rows)])].filter(Boolean);
+    }, state => { count.textContent = state; });
+    return section;
+  }));
+}

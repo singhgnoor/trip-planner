@@ -36,6 +36,7 @@ CREDIT = ("Map data (c) OpenStreetMap contributors (ODbL). "
 VERSION = 1  # raise this when the code below would give a different answer
 RETRY_HOURS = 1  # an answer with a source missing is kept only this long
 LOCK = threading.Lock()  # one request at a time, as the free services ask
+OVERPASS_LOCK = threading.Lock()  # the planner shares this one with the other parts that ask Overpass
 
 KINDS = {"trek": "TREKS AND TRAILS", "waterfall": "WATERFALLS", "lake": "LAKES", "viewpoint": "VIEWPOINTS",
          "peak": "PEAKS", "pass": "PASSES", "monastery": "MONASTERIES", "temple": "TEMPLES",
@@ -124,7 +125,8 @@ def get_osm(web, place, radius):
               "[mountain_pass=yes]", "[amenity=place_of_worship]", "[landuse=winter_sports]", '["piste:type"]']
     parts = [f"nwr{w}[name]{here};" for w in wanted]
     parts += [f"relation[route=hiking][name]{here};", f'way[highway~"^(path|footway|track)$"][name]{here};']
-    body = web.fetch(OVERPASS, {"data": f"[out:json][timeout:60];({''.join(parts)});out tags center;"}, post=True)
+    with OVERPASS_LOCK:
+        body = web.fetch(OVERPASS, {"data": f"[out:json][timeout:60];({''.join(parts)});out tags center;"}, post=True)
     if "remark" in body and "error" in body["remark"]:
         raise ValueError("Overpass gave up part way")  # it still answers 200 with half the data
     return body["elements"]

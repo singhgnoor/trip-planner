@@ -217,7 +217,8 @@ def get_squares(squares, refresh=False):
                     break
                 except (requests.RequestException, Busy, ValueError, KeyError, TypeError) as error:
                     quiet_until = time.time() + 60
-                    messages.append(f"Could not reach OpenStreetMap ({type(error).__name__}).")
+                    messages.append("The free OpenStreetMap service is busy. Try again in a minute." if isinstance(error, Busy)
+                                    else f"Could not reach OpenStreetMap ({type(error).__name__}).")
                     break
                 for square, items in found.items():
                     write_json(square_file(square), {"version": VERSION, "fetched_at": time.time(),

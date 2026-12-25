@@ -35,6 +35,7 @@ GNEWS_KEY=your_key
 | `stale` | `True` when saved news is shown because a download failed |
 | `sample` | `True` only when `sample=True` was passed |
 | `messages` | Text to show the user, such as a missing key |
+| `credit` | Must be shown wherever the news is shown |
 
 `topics` holds any of `road`, `landslide`, `snow`, `weather`, `festival`, `travel`. An unknown id raises `KeyError`.
 
