@@ -5,7 +5,8 @@ in cache/tiles, and never fetched twice. The land is cut into square chunks abou
 Chunks near a place are sharp (257x257 heights, 512x512 photo); the rest are lighter
 (129x129 heights, 256x256 photo). Photos are compressed for graphics cards (BC1) at every size.
 
-A second, coarser file holds the land around the map, so that it does not end at an edge.
+Sikkim, Arunachal and the plains below them are over 1,000 km from the rest, so they get a file of their own on the same
+grid. A last, coarser file holds the land around both, so that the map does not end at an edge.
 """
 import io
 import json
@@ -22,7 +23,7 @@ import snow
 import tiles
 from bare_ground import remove_snow
 
-EAST_LIMIT = 82      # Sikkim and Arunachal are too far away to share one map
+EAST_FROM = 82       # places east of this longitude go in east.bin
 ZOOM = 11            # one chunk is one tile at this zoom, about 16.6 km wide
 OUT = Path(__file__).parent.parent / "snowmap" / "assets"
 FAR_ZOOM = 7         # the land around the map, in chunks about 266 km wide
@@ -37,11 +38,16 @@ def tile_y(lat, z):
     return (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z
 
 
-TOWNS = [(int(tile_x(p["lon"], ZOOM)), int(tile_y(p["lat"], ZOOM)))
-         for p in snow.load_places().values() if p["lon"] < EAST_LIMIT]
-X0, X1 = min(x for x, _ in TOWNS) - 1, max(x for x, _ in TOWNS) + 1
-Y0, Y1 = min(y for _, y in TOWNS) - 1, max(y for _, y in TOWNS) + 1
-SHARP = {(x + i, y + j) for x, y in TOWNS for i in (-1, 0, 1) for j in (-1, 0, 1)}
+def region(east):
+    """The chunks that hold the places on one side of EAST_FROM: x0, x1, y0, y1, and which of them are sharp."""
+    towns = [(int(tile_x(p["lon"], ZOOM)), int(tile_y(p["lat"], ZOOM)))
+             for p in snow.load_places().values() if (p["lon"] >= EAST_FROM) == east]
+    sharp = {(x + i, y + j) for x, y in towns for i in (-1, 0, 1) for j in (-1, 0, 1)}
+    xs, ys = [x for x, _ in sharp], [y for _, y in sharp]
+    return min(xs), max(xs), min(ys), max(ys), lambda x, y: (x, y) in sharp
+
+
+X0, X1, Y0, Y1, _ = region(east=False)
 
 
 def download(job):
@@ -160,9 +166,11 @@ def pack(name, zoom, x0, x1, y0, y1, sharp):
 
 
 def main():
-    wanted = sys.argv[1:] or ["terrain", "horizon"]  # name one to make only that
+    wanted = sys.argv[1:] or ["terrain", "east", "horizon"]  # name one to make only that
     if "terrain" in wanted:
-        pack("terrain.bin", ZOOM, X0, X1, Y0, Y1, lambda x, y: (x, y) in SHARP)
+        pack("terrain.bin", ZOOM, *region(east=False))
+    if "east" in wanted:
+        pack("east.bin", ZOOM, *region(east=True))
     if "horizon" in wanted:
         parts = 2 ** (ZOOM - FAR_ZOOM)
         pack("horizon.bin", FAR_ZOOM, X0 // parts - FAR_CHUNKS, X1 // parts + FAR_CHUNKS,
