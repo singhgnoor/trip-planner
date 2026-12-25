@@ -18,7 +18,7 @@ from pathlib import Path
 import requests
 
 HERE = Path(__file__).parent
-DATA = HERE / "data"
+DATA = HERE.parent / "places"  # shared by every part of the planner
 CACHE = HERE / "cache" / "forecast.json"
 API = "https://api.open-meteo.com/v1/forecast"
 BATCH = 50  # places per request

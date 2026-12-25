@@ -1,7 +1,7 @@
 """Work out road distance, drive time and shape for every leg in routes.json.
 
 Run this only after editing locations.jsonl or routes.json. Results are saved in
-data/roads.json, so the app itself never calls the routing service.
+roads.json, so the app itself never calls the routing service.
 """
 import json
 import time
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import requests
 
-DATA = Path(__file__).parent / "data"
+DATA = Path(__file__).parent
 OUT = DATA / "roads.json"
 OSRM = "https://router.project-osrm.org/route/v1/driving/"
 
