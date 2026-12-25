@@ -1,6 +1,6 @@
 # News
 
-Recent headlines for a place, with road closures, landslides and snow first.
+Recent headlines for a place, with road closures and landslides first, then snow.
 
 ```powershell
 .venv\Scripts\python.exe news\news.py shimla

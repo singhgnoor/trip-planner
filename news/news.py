@@ -138,7 +138,7 @@ def areas_for(place, district, places, config):
     if name not in state:
         areas.append({"level": "state", "area": place["state"], "names": state, "proof": []})
     for area in areas:
-        area["key"] = f"{area['level']}:{place['state']}:{area['area']}"  # neighbours share a district
+        area["key"] = f"{area['level']}:{place['state']}:{area['area']}"  # names the samples
         area["region"] = region
     return areas
 
@@ -154,8 +154,8 @@ def query_for(area):
 # ---------- sorting the news ----------
 
 def mentions(text, names):
-    # Capitals count: "Mandi" is a town, "mandi" is any market.
-    return any(re.search(rf"\b{re.escape(n)}\b", text) for n in names)
+    # Capitals count: "Mandi" is a town, "mandi" is any market. Reports often open with "MANDI, Dec 24:".
+    return any(re.search(rf"\b({re.escape(n)}|{re.escape(n.upper())})\b", text) for n in names)
 
 
 def about_area(article, area):
@@ -188,9 +188,11 @@ def pick(articles, area):
 
 
 def in_order(articles):
-    """Roads, landslides and snow first, then other traveller topics, then the rest. Newest first in each."""
+    """Roads and landslides first, then snow, other traveller topics and the rest. Newest first in each."""
     def rank(a):
-        return 0 if {"road", "landslide", "snow"} & set(a["topics"]) else 1 if a["topics"] else 2
+        if not a["topics"] or re.search(r"\b(viral|video|reels?|watch)\b", a["title"], re.I):
+            return 3  # a clip of someone blocking a road is not road news
+        return 0 if {"road", "landslide"} & set(a["topics"]) else 1 if "snow" in a["topics"] else 2
     return sorted(sorted(articles, key=lambda a: a["date"], reverse=True), key=rank)
 
 
@@ -214,9 +216,7 @@ def find_district(place, cache):
 def get_area(area, cache, config, key, refresh, problem):
     """Return (cache entry or None, problem or None). Only downloads what is out of date."""
     query, now = query_for(area), time.time()
-    entry = cache["areas"].get(area["key"])
-    if entry and entry["query"] != query:
-        entry = None
+    entry = cache["areas"].get(query)  # kept by question, so neighbours share their district and state
     if entry and not refresh and now - entry["fetched_at"] <= config["cache_hours"] * 3600:
         return entry, None
     if problem:  # the last request failed, so do not wait for another one to
@@ -239,8 +239,8 @@ def get_area(area, cache, config, key, refresh, problem):
         return entry, f"Could not reach GNews ({type(error).__name__})."
     finally:
         time.sleep(1.1)
-    entry = {"fetched_at": now, "query": query, "articles": articles}
-    cache["areas"][area["key"]] = entry  # an empty list is kept too
+    entry = {"fetched_at": now, "articles": articles}
+    cache["areas"][query] = entry  # an empty list is kept too
     save_cache(cache)
     return entry, None
 

@@ -58,6 +58,13 @@ class NewsTest(unittest.TestCase):
         news.for_place("sangla")
         self.assertEqual(self.news.call_count, 4)
 
+    def test_district_town_and_its_neighbour_share_one_search(self):
+        self.district.return_value = "Shimla"
+        self.news.return_value = [article(f"Shimla snow {i}") for i in range(3)]
+        news.for_place("shimla")
+        news.for_place("narkanda")  # asks for Narkanda, then for Shimla district
+        self.assertEqual(self.news.call_count, 2)
+
     def test_stops_when_the_place_has_enough(self):
         self.news.return_value = [article(f"Manali snow {i}") for i in range(3)]
         self.assertEqual(news.for_place("manali")["level"], "place")
@@ -92,6 +99,7 @@ class NewsTest(unittest.TestCase):
         self.assertFalse(news.about_area(article("Prices rise at Azadpur Mandi"), mandi))
         self.assertTrue(news.about_area(article("Landslide near Mandi", "Himachal road shut"), mandi))
         self.assertFalse(news.about_area(article("Snow in Chamba", "Uttarakhand"), area("chamba_hp", "Chamba")))
+        self.assertTrue(news.about_area(article("Hilly roads closed", "SRINAGAR/ JAMMU, Dec 23: Snow"), srinagar))
         self.assertTrue(news.about_area(article("Manali snow delights Delhi tourists"), area("manali", "Kullu")))
 
     def test_queries_fit_the_api(self):
@@ -101,8 +109,9 @@ class NewsTest(unittest.TestCase):
 
     def test_traveller_news_comes_first(self):
         found = news.pick([article("Manali poet honoured"), article("Manali carnival festival begins"),
+                           article("Watch: man blocks Manali highway for a reel"), article("Manali gets snow"),
                            article("Road to Manali closed")], area("manali", "Kullu"))
-        self.assertEqual([a["topics"][:1] for a in news.in_order(found)], [["road"], ["festival"], []])
+        self.assertEqual([a["topics"][:1] for a in news.in_order(found)], [["road"], ["snow"], ["festival"], [], ["road"]])
 
     def test_samples_are_labelled_and_offline(self):
         for place_id in ("shimla", "manali", "srinagar", "narkanda", "chitkul"):
