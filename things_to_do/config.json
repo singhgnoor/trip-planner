@@ -1,0 +1,6 @@
+{
+  "radius_km": 25,
+  "cache_days": 30,
+  "max_requests_per_day": 500,
+  "max_per_kind": 8
+}
