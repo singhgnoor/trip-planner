@@ -6,6 +6,7 @@ mod data;
 mod mountains;
 mod panel;
 mod roads;
+mod touchpad;
 mod view;
 mod world;
 
@@ -95,6 +96,10 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let mut world = world;
+    // Without it the map still works, but ends in haze.
+    world.horizon = World3d::load(&mountains::horizon_file()).ok().map(Box::new);
+    touchpad::watch();
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -195,6 +200,7 @@ fn begin(
     mut frames: ResMut<Frames>,
 ) {
     frames.ready = Some(Instant::now());
+    info!("The map is ready with {} places", planner.places.len());
     if options.bench.is_some() {
         rig.tour_seconds = if options.calm { view::TOUR_SECONDS } else { 30.0 };
         rig.tour = Some(0.0);

@@ -251,7 +251,8 @@ pub fn draw(
         }
     }
 
-    left_panel(&ctx, shown, &planner);
+    left_panel(&ctx, shown, &planner, rig);
+    compass(&ctx, rig, shown.chosen.is_some());
     if let Some(chosen) = shown.chosen {
         let act = card(&ctx, chosen, &planner, &mut service, &mut shown.section);
         match if std::mem::take(&mut shown.close) { Act::Close } else { act } {
@@ -292,7 +293,35 @@ pub fn draw(
     Ok(())
 }
 
-fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner) {
+/// Click to face north, click again to look straight down, or drag to turn and tilt.
+fn compass(ctx: &egui::Context, rig: &mut Rig, card_open: bool) {
+    let aside = if card_open { CARD + 14.0 } else { 0.0 };
+    egui::Area::new("compass".into()).anchor(Align2::RIGHT_TOP, vec2(-18.0 - aside, 18.0)).show(ctx, |ui| {
+        let (rect, response) = ui.allocate_exact_size(vec2(64.0, 64.0), Sense::click_and_drag());
+        let response = response.on_hover_text("Click: face north\nClick again: look straight down\nDrag: turn and tilt");
+        if response.clicked() {
+            rig.compass();
+        }
+        if response.dragged() {
+            let by = response.drag_delta();
+            rig.swing(by.x * 0.012, by.y * 0.010);
+        }
+        let (paint, middle) = (ui.painter(), rect.center());
+        paint.circle(middle, 31.0, if response.hovered() { Color32::from_rgb(38, 46, 54) } else { PAPER }, Stroke::new(1.5, Color32::from_white_alpha(70)));
+        // The needle lies on the ground, so it flattens as the view tilts.
+        let flat = rig.pitch().sin().max(0.3);
+        let on_ground = |angle: f32, far: f32| middle + vec2(angle.sin() * far, -angle.cos() * far * flat);
+        let north = -rig.bearing();
+        let quarter = std::f32::consts::FRAC_PI_2;
+        let sides = [on_ground(north - quarter, 6.5), on_ground(north + quarter, 6.5)];
+        for (tip, shade) in [(on_ground(north, 19.0), CLOSED), (on_ground(north + 2.0 * quarter, 19.0), Color32::from_gray(225))] {
+            paint.add(egui::Shape::convex_polygon(vec![tip, sides[1], sides[0]], shade, Stroke::NONE));
+        }
+        paint.text(on_ground(north, 25.5), Align2::CENTER_CENTER, "N", FontId::proportional(11.0), Color32::WHITE);
+    });
+}
+
+fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner, rig: &mut Rig) {
     egui::Area::new("about".into()).fixed_pos((18.0, 18.0)).show(ctx, |ui| {
         paper().show(ui, |ui| {
             ui.set_width(264.0);
@@ -342,7 +371,8 @@ fn left_panel(ctx: &egui::Context, shown: &mut Shown, planner: &Planner) {
                 }
             });
             ui.horizontal(|ui| key(ui, Color32::TRANSPARENT, CLOSED, "road usually closed in winter"));
-            ui.small(RichText::new("Clouds show snow due today or tomorrow.\nDrag to move, right-drag to turn, scroll to zoom.").color(QUIET));
+            ui.small(RichText::new("Clouds show snow due today or tomorrow.\nDrag to move, right-drag to turn. Mouse wheel or pinch to zoom.").color(QUIET));
+            ui.checkbox(&mut rig.fingers_tilt, "Two-finger scroll tilts the view");
             for warning in &planner.warnings {
                 ui.colored_label(CLOSED, warning);
             }

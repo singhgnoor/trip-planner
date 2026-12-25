@@ -4,11 +4,14 @@ Run once, and again after adding places in new areas. Map tiles are downloaded g
 in cache/tiles, and never fetched twice. The land is cut into square chunks about 16 km wide.
 Chunks near a place are sharp (257x257 heights, 512x512 photo); the rest are lighter
 (129x129 heights, 256x256 photo). Photos are compressed for graphics cards (BC1) at every size.
+
+A second, coarser file holds the land around the map, so that it does not end at an edge.
 """
 import io
 import json
 import math
 import struct
+import sys
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
@@ -21,7 +24,9 @@ from bare_ground import remove_snow
 
 EAST_LIMIT = 82      # Sikkim and Arunachal are too far away to share one map
 ZOOM = 11            # one chunk is one tile at this zoom, about 16.6 km wide
-OUT = Path(__file__).parent.parent / "snowmap" / "assets" / "terrain.bin"
+OUT = Path(__file__).parent.parent / "snowmap" / "assets"
+FAR_ZOOM = 7         # the land around the map, in chunks about 266 km wide
+FAR_CHUNKS = 5       # how many of those on every side
 
 
 def tile_x(lon, z):
@@ -43,8 +48,8 @@ def download(job):
     tiles.map_tile(*job)
 
 
-def height_tile(x, y):
-    rgb = np.asarray(Image.open(io.BytesIO(tiles.map_tile("terrain", ZOOM, x, y))).convert("RGB"), dtype=np.float32)
+def height_tile(zoom, x, y):
+    rgb = np.asarray(Image.open(io.BytesIO(tiles.map_tile("terrain", zoom, x, y))).convert("RGB"), dtype=np.float32)
     return rgb[..., 0] * 256 + rgb[..., 1] + rgb[..., 2] / 256 - 32768
 
 
@@ -83,24 +88,24 @@ def bc1(rgb):
     return out.tobytes()
 
 
-def bare(zoom, x, y):
+def bare(zoom, x, y, terrain_zoom):
     """One photo tile without its old snow, shaped by the terrain tile that contains it."""
-    parts = 2 ** (zoom - ZOOM)
+    parts = 2 ** (zoom - terrain_zoom)
     image = remove_snow(tiles.map_tile("satellite", zoom, x, y),
-                        tiles.map_tile("terrain", ZOOM, x // parts, y // parts), zoom, x, y, ZOOM)
+                        tiles.map_tile("terrain", terrain_zoom, x // parts, y // parts), zoom, x, y, terrain_zoom)
     return np.asarray(Image.open(io.BytesIO(image)).convert("RGB"), dtype=np.float32)
 
 
 def photo(args):
     """The chunk's photo, gently shaded, as BC1 at every size down to 4."""
-    x, y, heights = args
-    if (x, y) in SHARP:
-        rows = [np.hstack([bare(ZOOM + 1, x * 2 + dx, y * 2 + dy) for dx in range(2)]) for dy in range(2)]
+    zoom, x, y, sharp, heights = args
+    if sharp:
+        rows = [np.hstack([bare(zoom + 1, x * 2 + dx, y * 2 + dy, zoom) for dx in range(2)]) for dy in range(2)]
         image = np.vstack(rows)
     else:
-        image = bare(ZOOM, x, y)
+        image = bare(zoom, x, y, zoom)
     size = len(image)
-    down, right = np.gradient(heights, 65)
+    down, right = np.gradient(heights, 65 * 2 ** (0.4 * (ZOOM - zoom)))
     light = (right * 0.5 + down * 0.5 + 0.707) / np.sqrt(right ** 2 + down ** 2 + 1)
     shade = np.asarray(Image.fromarray((0.72 + 0.4 * light).astype(np.float32)).resize(
         (size, size), Image.Resampling.BICUBIC, box=(0, 0, 256, 256)))
@@ -113,41 +118,55 @@ def photo(args):
     return data
 
 
-def main():
-    jobs = [("terrain", ZOOM, x, y) for x in range(X0, X1 + 2) for y in range(Y0, Y1 + 2)]
-    for x in range(X0, X1 + 1):
-        for y in range(Y0, Y1 + 1):
-            if (x, y) in SHARP:
-                jobs += [("satellite", ZOOM + 1, x * 2 + i, y * 2 + j) for i in (0, 1) for j in (0, 1)]
+def pack(name, zoom, x0, x1, y0, y1, sharp):
+    """Write one file: every chunk from x0, y0 to x1, y1."""
+    jobs = [("terrain", zoom, x, y) for x in range(x0, x1 + 2) for y in range(y0, y1 + 2)]
+    for x in range(x0, x1 + 1):
+        for y in range(y0, y1 + 1):
+            if sharp(x, y):
+                jobs += [("satellite", zoom + 1, x * 2 + i, y * 2 + j) for i in (0, 1) for j in (0, 1)]
             else:
-                jobs.append(("satellite", ZOOM, x, y))
-    print(f"{X1 - X0 + 1} x {Y1 - Y0 + 1} chunks, {len(jobs)} tiles", flush=True)
+                jobs.append(("satellite", zoom, x, y))
+    columns, rows = x1 - x0 + 1, y1 - y0 + 1
+    print(f"{name}: {columns} x {rows} chunks, {len(jobs)} tiles", flush=True)
     with ThreadPoolExecutor(12) as pool:
         for n, _ in enumerate(pool.map(download, jobs), 1):
             if n % 500 == 0:
                 print(f"  {n} of {len(jobs)} tiles ready", flush=True)
 
-    columns, rows = X1 - X0 + 1, Y1 - Y0 + 1
     mosaic = np.zeros(((rows + 1) * 256, (columns + 1) * 256), dtype=np.float32)
     for j in range(rows + 1):
         for i in range(columns + 1):
-            mosaic[j * 256:j * 256 + 256, i * 256:i * 256 + 256] = height_tile(X0 + i, Y0 + j)
-    chunks = [(X0 + i, Y0 + j, mosaic[j * 256:j * 256 + 257, i * 256:i * 256 + 257].copy())
+            mosaic[j * 256:j * 256 + 256, i * 256:i * 256 + 256] = height_tile(zoom, x0 + i, y0 + j)
+    chunks = [(zoom, x0 + i, y0 + j, sharp(x0 + i, y0 + j), mosaic[j * 256:j * 256 + 257, i * 256:i * 256 + 257].copy())
               for j in range(rows) for i in range(columns)]
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    middle = math.degrees(math.atan(math.sinh(math.pi * (1 - (Y0 + Y1 + 1) / 2 ** ZOOM))))
-    header = json.dumps({"x0": X0, "y0": Y0, "columns": columns, "rows": rows, "zoom": ZOOM,
-                         "sharp": [int((x, y) in SHARP) for x, y, _ in chunks],
-                         "chunk_km": 40075.017 * math.cos(math.radians(middle)) / 2 ** ZOOM}).encode()
-    with ProcessPoolExecutor(6) as pool, open(OUT, "wb") as f:
+    path = OUT / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    middle = math.degrees(math.atan(math.sinh(math.pi * (1 - (y0 + y1 + 1) / 2 ** zoom))))
+    header = json.dumps({"x0": x0, "y0": y0, "columns": columns, "rows": rows, "zoom": zoom,
+                         "sharp": [int(c[3]) for c in chunks],
+                         "chunk_km": 40075.017 * math.cos(math.radians(middle)) / 2 ** zoom}).encode()
+    temp = path.with_suffix(".tmp")
+    with ProcessPoolExecutor(6) as pool, open(temp, "wb") as f:
         f.write(struct.pack("<I", len(header)) + header)
-        for n, ((x, y, heights), data) in enumerate(zip(chunks, pool.map(photo, chunks, chunksize=4)), 1):
-            step = 1 if (x, y) in SHARP else 2
-            f.write(np.clip(np.rint(heights[::step, ::step]), 0, 65535).astype("<u2").tobytes() + data)
+        for n, (chunk, data) in enumerate(zip(chunks, pool.map(photo, chunks, chunksize=4)), 1):
+            step = 1 if chunk[3] else 2
+            f.write(np.clip(np.rint(chunk[4][::step, ::step]), 0, 65535).astype("<u2").tobytes() + data)
             if n % 300 == 0:
                 print(f"  {n} of {len(chunks)} chunks packed", flush=True)
-    print(f"Saved {OUT} ({OUT.stat().st_size / 1e6:.0f} MB)")
+    temp.replace(path)
+    print(f"Saved {path} ({path.stat().st_size / 1e6:.0f} MB)")
+
+
+def main():
+    wanted = sys.argv[1:] or ["terrain", "horizon"]  # name one to make only that
+    if "terrain" in wanted:
+        pack("terrain.bin", ZOOM, X0, X1, Y0, Y1, lambda x, y: (x, y) in SHARP)
+    if "horizon" in wanted:
+        parts = 2 ** (ZOOM - FAR_ZOOM)
+        pack("horizon.bin", FAR_ZOOM, X0 // parts - FAR_CHUNKS, X1 // parts + FAR_CHUNKS,
+             Y0 // parts - FAR_CHUNKS, Y1 // parts + FAR_CHUNKS, lambda x, y: True)
 
 
 if __name__ == "__main__":

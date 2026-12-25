@@ -4,5 +4,5 @@
 cache/
 dist/
 snowmap/target/
-snowmap/assets/terrain.bin
+snowmap/assets/*.bin
 __pycache__/

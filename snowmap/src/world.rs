@@ -23,6 +23,8 @@ pub struct World3d {
     tile_y0: f64,
     tiles_round_earth: f64,
     pub chunks: Vec<Chunk>,
+    /// Coarser land all around, so the map does not end at an edge.
+    pub horizon: Option<Box<World3d>>,
 }
 
 impl World3d {
@@ -69,12 +71,28 @@ impl World3d {
             tile_y0: number("y0")?,
             tiles_round_earth: 2f64.powf(number("zoom")?),
             chunks,
+            horizon: None,
         })
     }
 
     /// From the middle of the map to its edges.
     pub fn half_size(&self) -> Vec3 {
         Vec3::new(self.columns as f32, 0.0, self.rows as f32) * self.chunk_km / 2.0 + Vec3::Y * 100.0
+    }
+
+    /// How many chunks this size would circle the Earth.
+    pub fn tiles_across(&self) -> f64 {
+        self.tiles_round_earth
+    }
+
+    /// Corner of one of the horizon's chunks, in this map's own kilometres.
+    pub fn horizon_corner(&self, far: &World3d, column: usize, row: usize) -> Vec3 {
+        let scale = self.tiles_round_earth / far.tiles_round_earth;
+        Vec3::new(
+            (((far.tile_x0 + column as f64) * scale - self.tile_x0) as f32 - self.columns as f32 / 2.0) * self.chunk_km,
+            0.0,
+            (((far.tile_y0 + row as f64) * scale - self.tile_y0) as f32 - self.rows as f32 / 2.0) * self.chunk_km,
+        )
     }
 
     /// Corner of a chunk in the 3D world. One unit is one kilometre, and the map's middle is 0, 0.
@@ -99,8 +117,21 @@ impl World3d {
 
     /// Drawn height of the ground below a point.
     pub fn ground(&self, at: Vec3) -> f32 {
-        let x = (at.x / self.chunk_km + self.columns as f32 / 2.0).clamp(0.0, self.columns as f32 - 0.001);
-        let z = (at.z / self.chunk_km + self.rows as f32 / 2.0).clamp(0.0, self.rows as f32 - 0.001);
+        let (x, z) = (at.x / self.chunk_km + self.columns as f32 / 2.0, at.z / self.chunk_km + self.rows as f32 / 2.0);
+        let inside = (0.0..self.columns as f32).contains(&x) && (0.0..self.rows as f32).contains(&z);
+        if let Some(far) = self.horizon.as_ref().filter(|_| !inside) {
+            let scale = self.tiles_round_earth / far.tiles_round_earth;
+            return far.height_at(
+                ((x as f64 + self.tile_x0) / scale - far.tile_x0) as f32,
+                ((z as f64 + self.tile_y0) / scale - far.tile_y0) as f32,
+            );
+        }
+        self.height_at(x, z)
+    }
+
+    /// Height at a point counted in chunks from the corner. Outside, the nearest edge counts.
+    fn height_at(&self, x: f32, z: f32) -> f32 {
+        let (x, z) = (x.clamp(0.0, self.columns as f32 - 0.001), z.clamp(0.0, self.rows as f32 - 0.001));
         let chunk = &self.chunks[z as usize * self.columns + x as usize];
         let across = chunk.samples as f32 - 1.0;
         let (u, v) = (x.fract() * across, z.fract() * across);
@@ -130,6 +161,27 @@ mod tests {
             let ground = w.ground(w.at(lat, lon)) / EXAGGERATION * 1000.0;
             assert!((ground - metres).abs() < 200.0, "{name} is at {ground} m");
         }
+    }
+
+    #[test]
+    fn horizon_lines_up_with_the_map() {
+        let mut w = world();
+        let far = World3d::load(&crate::mountains::horizon_file()).unwrap();
+        // The coarse land should agree with the sharp map on broad heights, such as plains and high plateau.
+        let plains = w.ground(w.at(30.0, 75.5));
+        let plateau = w.ground(w.at(33.9, 79.6));
+        w.horizon = Some(Box::new(far));
+        let far = w.horizon.as_ref().unwrap();
+        let look = |lat: f64, lon: f64| {
+            let p = w.at(lat, lon);
+            let scale = w.tiles_round_earth / far.tiles_round_earth;
+            let x = (p.x / w.chunk_km + w.columns as f32 / 2.0) as f64 + w.tile_x0;
+            let z = (p.z / w.chunk_km + w.rows as f32 / 2.0) as f64 + w.tile_y0;
+            far.height_at((x / scale - far.tile_x0) as f32, (z / scale - far.tile_y0) as f32)
+        };
+        assert!((look(30.0, 75.5) - plains).abs() < 0.1);
+        assert!((look(33.9, 79.6) - plateau).abs() < 1.2);
+        assert!(w.ground(w.at(19.0, 77.0)) > 0.1, "there is land well south of the map");
     }
 
     #[test]

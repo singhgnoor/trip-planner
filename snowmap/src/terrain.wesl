@@ -8,6 +8,8 @@ struct Params {
     chunk_km: f32,
     exaggeration: f32,
     skirt_km: f32,
+    outside: f32,
+    fades: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: Params;
@@ -41,14 +43,16 @@ fn vertex(in: Vertex) -> Varying {
 
 @fragment
 fn fragment(in: Varying) -> @location(0) vec4<f32> {
+    let inside = params.half_size - abs(in.world.xz);
+    let from_edge = min(inside.x, inside.y);
     let colour = textureSample(photo, photo_sampler, in.uv, in.layer).rgb;
     let away = distance(in.world, view.world_position);
     // Haze thins out as the camera climbs, so the whole region stays clear from high up.
     let reach = 230.0 + view.world_position.y * 3.0;
     let haze = 1.0 - exp(-pow(away / reach, 1.7));
-    // The map melts into the haze at its edges instead of stopping dead.
-    let inside = params.half_size - abs(in.world.xz);
-    let edge = 1.0 - smoothstep(2.0, 45.0, min(inside.x, inside.y));
+    if (params.outside > 0.5 && from_edge > 0.0) { discard; }  // the sharp map goes here
+    // With nothing beyond, the map melts into the haze instead of stopping dead.
+    let edge = params.fades * (1.0 - smoothstep(2.0, 45.0, from_edge));
     // Must match the horizon colour in sky.wesl.
     return vec4(mix(colour * 1.25, vec3(0.34, 0.52, 0.74), max(haze, edge)), 1.0);
 }

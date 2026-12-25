@@ -5,6 +5,8 @@ use bevy_egui::input::EguiWantsInput;
 use std::f32::consts::{PI, TAU};
 
 const FOV: f32 = 45.0;
+const TOP_VIEW: f32 = 1.55; // straight down
+const LOWEST_VIEW: f32 = 0.02; // along the ground, to the horizon
 pub const TOUR_SECONDS: f32 = 150.0;
 
 #[derive(Clone, Copy)]
@@ -33,6 +35,9 @@ pub struct Rig {
     pressed: Option<Vec2>,
     cursor: Vec2,
     pub clicked: Option<Vec2>,
+    /// Two fingers on a touchpad change the viewing angle, as in Google Maps. If not, they zoom.
+    pub fingers_tilt: bool,
+    touchpad_until: f32,
 }
 
 impl Rig {
@@ -48,25 +53,47 @@ impl Rig {
         ]
         .map(|(lat, lon)| world.at(lat, lon))
         .to_vec();
-        Self { now: start, aim: start, flight: None, tour: None, tour_seconds: TOUR_SECONDS, tour_points, pressed: None, cursor: Vec2::ZERO, clicked: None }
+        Self { now: start, aim: start, flight: None, tour: None, tour_seconds: TOUR_SECONDS, tour_points, pressed: None, cursor: Vec2::ZERO, clicked: None, fingers_tilt: true, touchpad_until: 0.0 }
     }
 
     pub fn fly_to(&mut self, to: Pose) {
-        self.tour = None;
         let across = self.now.focus.distance(to.focus);
+        self.glide(to, 1.6 + (across / 90.0).min(1.8));
+    }
+
+    /// The compass was clicked: face north, then look straight down, then tilt back up.
+    pub fn compass(&mut self) {
+        let off_north = (self.now.bearing + PI).rem_euclid(TAU) - PI;
+        let pitch = if off_north.abs() > 0.02 { self.now.pitch } else if self.now.pitch < TOP_VIEW - 0.05 { TOP_VIEW } else { 0.62 };
+        self.glide(Pose { bearing: 0.0, pitch, ..self.now }, 0.8);
+    }
+
+    /// Turn and tilt by hand.
+    pub fn swing(&mut self, bearing: f32, pitch: f32) {
+        self.flight = None;
+        self.tour = None;
+        self.aim.bearing += bearing;
+        self.aim.pitch = (self.aim.pitch + pitch).clamp(LOWEST_VIEW, TOP_VIEW);
+    }
+
+    fn glide(&mut self, to: Pose, seconds: f32) {
+        self.tour = None;
         let mut from = self.now;
         // Turn the short way round.
         from.bearing = to.bearing + (from.bearing - to.bearing + PI).rem_euclid(TAU) - PI;
-        self.flight = Some(Flight { from, to, seconds: 1.6 + (across / 90.0).min(1.8), done: 0.0 });
+        self.flight = Some(Flight { from, to, seconds, done: 0.0 });
     }
 
     pub fn bearing(&self) -> f32 {
         self.now.bearing
     }
+    pub fn pitch(&self) -> f32 {
+        self.now.pitch
+    }
 }
 
 pub fn projection() -> Projection {
-    Projection::Perspective(PerspectiveProjection { fov: FOV.to_radians(), near: 0.1, far: 1600.0, ..default() })
+    Projection::Perspective(PerspectiveProjection { fov: FOV.to_radians(), near: 0.1, far: 3600.0, ..default() })
 }
 
 /// A smooth curve through the tour's points, which loops.
@@ -125,10 +152,24 @@ pub fn control(
         rig.aim.pitch += motion.delta.y * 0.0018;
         touched = true;
     }
-    if scroll.delta.y != 0.0 && !over_panel {
+    // A touchpad scrolls in small fractions, while a mouse wheel moves in whole steps.
+    let clock = time.elapsed_secs();
+    let fraction = |v: f32| (v - v.round()).abs() > 0.01;
+    if scroll.delta != Vec2::ZERO && (fraction(scroll.delta.x) || fraction(scroll.delta.y) || clock < rig.touchpad_until) {
+        rig.touchpad_until = clock + 0.5;
+    }
+    let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) || crate::touchpad::pinching();
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let tilting = !ctrl && (shift || (rig.fingers_tilt && clock < rig.touchpad_until));
+    if scroll.delta != Vec2::ZERO && tilting && !over_panel {
+        // Fingers up lowers the view towards the horizon, and fingers down raises it to look straight down.
+        rig.aim.pitch += scroll.delta.y * 0.07;
+        rig.aim.bearing -= scroll.delta.x * 0.05;
+        touched = true;
+    } else if scroll.delta.y != 0.0 && !over_panel {
         let steps = if scroll.unit == MouseScrollUnit::Pixel { scroll.delta.y / 100.0 } else { scroll.delta.y };
         let old = rig.aim.distance;
-        rig.aim.distance = (old * 0.82f32.powf(steps.clamp(-5.0, 5.0))).clamp(3.0, 520.0);
+        rig.aim.distance = (old * 0.82f32.powf(steps.clamp(-5.0, 5.0))).clamp(3.0, 1100.0);
         // Zoom towards whatever is under the pointer.
         if let Some(cursor) = window.cursor_position() {
             let off = cursor - window.size() / 2.0;
@@ -160,9 +201,10 @@ pub fn control(
         rig.flight = None;
         rig.tour = None;
     }
-    let edge = world.half_size() - Vec3::new(12.0, 0.0, 12.0);
+    let beyond = if world.horizon.is_some() { 700.0 } else { -12.0 };
+    let edge = world.half_size() + Vec3::new(beyond, 0.0, beyond);
     rig.aim.focus = (rig.aim.focus + move_by).clamp(-edge, edge);
-    rig.aim.pitch = rig.aim.pitch.clamp(0.16, 1.5);
+    rig.aim.pitch = rig.aim.pitch.clamp(LOWEST_VIEW, TOP_VIEW);
 
     // ---------- where the view is this frame ----------
     if let Some(along) = rig.tour {

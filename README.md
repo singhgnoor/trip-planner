@@ -76,7 +76,7 @@ There is also a Windows app with the same places, roads, cards and snow clouds, 
 a filter for places within a chosen number of hours from home. It gets its data from this planner, and starts it if needed.
 
 It is not in the download. You need the repository, [Rust](https://rustup.rs), and one run of `weather/build_terrain.py`,
-which makes about 300 MB of mountain data. Everyone has to make their own, because the licence of the satellite photo does
+which makes about 360 MB of mountain data. Everyone has to make their own, because the licence of the satellite photo does
 not allow sharing it. The [snowmap README](https://github.com/singhgnoor/trip-plannar/blob/master/snowmap/README.md) has
 the setup and controls.
 
