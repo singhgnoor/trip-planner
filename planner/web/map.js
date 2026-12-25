@@ -73,7 +73,7 @@ export function addPlaces(map, data) {
     return point(p, { id: p.id, name: p.name, cm, closed: p.closed, home: p.id === data.home,
       detail: `${Math.round(cm)} cm` + (p.minutes === null ? "" : ` · ${hours(p.minutes)}`) });
   });
-  map.addSource("places", { type: "geojson", data: collection(places) });
+  map.addSource("places", { type: "geojson", data: collection(places), maxzoom: 10 });
   map.addSource("roads", { type: "geojson", data: collection(data.roads.map(r => ({
     type: "Feature", properties: { key: r.key, closed: r.closed }, geometry: { type: "LineString", coordinates: r.line } }))) });
 
@@ -110,10 +110,22 @@ export function placeAt(map, { x, y }, reach = 8) {
   return (onDot || onName || hits[0]).properties.id;
 }
 
+// A hand over anything that can be clicked. One search for all layers, a few times a second, never while moving.
 export function pointerOver(map, layers) {
-  for (const layer of layers) {
-    map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
+  let last = 0;
+  map.on("mousemove", e => {
+    if (map.isMoving() || e.originalEvent.timeStamp - last < 60) return;
+    last = e.originalEvent.timeStamp;
+    map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers }).length ? "pointer" : "";
+  });
+}
+
+// Wait until the map stands still, the short glide after a flight included. Filling lists and adding dots
+// while it moves makes it stutter. On a slow connection "idle" can take long, so do not wait for it forever.
+export async function still(map) {
+  while (map.isMoving()) {
+    await new Promise(done => map.once("moveend", done));
+    await new Promise(done => { map.once("idle", done); setTimeout(done, 1500); });
   }
 }
 export { PLACE_DOTS };

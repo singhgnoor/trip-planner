@@ -77,7 +77,7 @@ async function start() {
     const id = placeAt(map, e.point), spot = !id && dots.spotAt(e.point);
     if (id) places.choose(id); else if (spot) dots.showSpot(spot);
   });
-  pointerOver(map, PLACE_DOTS);
+  pointerOver(map, [...PLACE_DOTS, "dots"]);
   $("go").onchange = () => $("go").value && places.choose($("go").value);
   for (const x of document.querySelectorAll(".card .close")) x.onclick = closeCard;
   for (const back of document.querySelectorAll(".card .back")) back.onclick = () => { places.close(); drive.close(); pilot.fly(overview, covered({ card: false })); };

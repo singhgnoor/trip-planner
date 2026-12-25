@@ -1,6 +1,6 @@
 // Hotels, stops and sights as dots on the map. They are map layers, not HTML elements, so they cost little to draw.
 import { $, ask, button, collection, link, make, point, recall, remember } from "./util.js";
-import { HALO, LABEL, covered, pointerOver } from "./map.js";
+import { HALO, LABEL, covered, still } from "./map.js";
 
 const GROUPS = {
   stay: ["Places to stay", "#ff8ad1"],
@@ -11,7 +11,6 @@ const GROUPS = {
   sights: ["Things to see at the chosen place", "#5ce1d2"],
 };
 const START_ON = { clouds: true, stay: true, fuel: true, help: true, food: false, other: false, sights: true };
-const SOURCES = ["sights-dots", "drive-dots", "view-dots"];
 const MIN_ZOOM = 10.5;
 const SQUARE = 0.25;  // degrees; hotels.py and road_stops.py save their data in squares of this size
 
@@ -24,22 +23,30 @@ export const spotFrom = item => ({ lat: item.lat, lon: item.lon, group: groupOf(
 export function setUpDots(map, pilot, showClouds) {
   const on = { ...START_ON, ...recall("layers", {}) };
   const filter = () => ["in", ["get", "group"], ["literal", Object.keys(GROUPS).filter(g => on[g])]];
-  const put = (source, items) => map.getSource(source).setData(collection(items.map(i => { const s = spotFrom(i); return point(s, s); })));
 
-  for (const source of [...SOURCES, "spot"]) map.addSource(source, { type: "geojson", data: collection([]) });
-  for (const source of SOURCES) {
-    map.addLayer({ id: source, type: "circle", source, filter: filter(), paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 11, 4.5, 14, 7], "circle-stroke-width": 1.5, "circle-stroke-color": "#0a1420",
-      "circle-color": ["match", ["get", "group"], ...Object.entries(GROUPS).flatMap(([g, [, colour]]) => [g, colour]), "#fff"] } }, "other");
-    map.addLayer({ id: `${source}-names`, type: "symbol", source, minzoom: 12.5, filter: filter(),
-      layout: { ...LABEL, "text-field": ["get", "name"], "text-size": 11.5, "text-optional": true }, paint: HALO }, "other-names");
-  }
-  map.addLayer({ id: "spot", type: "circle", source: "spot", paint: { "circle-radius": 13, "circle-color": "#ffffff30", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
+  // One source for everything: the map works out which tiles of each source are in view on every frame,
+  // even for an empty one. So fewer sources, and bigger tiles, mean less work.
+  const sets = { sights: [], drive: [], view: [], spot: [] };
+  const put = (set, items) => {
+    if (!items.length && !sets[set].length) return;
+    sets[set] = items;
+    map.getSource("dots").setData(collection(Object.values(sets).flat()));
+  };
+  const dotsFor = items => items.map(i => { const s = spotFrom(i); return point(s, s); });
+
+  map.addSource("dots", { type: "geojson", data: collection([]), maxzoom: 10 });
+  map.addLayer({ id: "dots", type: "circle", source: "dots", filter: filter(), paint: {
+    "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 11, 4.5, 14, 7], "circle-stroke-width": 1.5, "circle-stroke-color": "#0a1420",
+    "circle-color": ["match", ["get", "group"], ...Object.entries(GROUPS).flatMap(([g, [, colour]]) => [g, colour]), "#fff"] } }, "other");
+  map.addLayer({ id: "dots-names", type: "symbol", source: "dots", minzoom: 12.5, filter: filter(),
+    layout: { ...LABEL, "text-field": ["get", "name"], "text-size": 11.5 }, paint: HALO }, "other-names");
+  map.addLayer({ id: "spot", type: "circle", source: "dots", filter: ["==", ["get", "group"], "spot"],
+    paint: { "circle-radius": 13, "circle-color": "#ffffff30", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 } });
 
   // ---------- one hotel, stop or sight ----------
 
   function showSpot(spot, fly = false) {
-    map.getSource("spot").setData(collection([point(spot, {})]));
+    put("spot", [point(spot, { group: "spot" })]);
     const kind = spot.kind[0].toUpperCase() + spot.kind.slice(1);
     $("spot").replaceChildren(
       make("b", "", spot.name || `${kind}, no name on the map`),
@@ -53,13 +60,12 @@ export function setUpDots(map, pilot, showClouds) {
 
   function hideSpot() {
     $("spot").hidden = true;
-    map.getSource("spot").setData(collection([]));
+    put("spot", []);
   }
 
   function spotAt({ x, y }, reach = 6) {
-    return map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers: SOURCES })[0]?.properties;
+    return map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers: ["dots"] })[0]?.properties;
   }
-  pointerOver(map, SOURCES);
 
   // ---------- hotels and stops in view ----------
 
@@ -86,9 +92,11 @@ export function setUpDots(map, pilot, showClouds) {
     await Promise.all(wanted.map(async part => {
       try {
         const data = await ask(`/api/view/${part}?box=${where}`, { signal: mine.signal, onWait: s => s >= 2 && say("Looking for hotels and stops here…") });
+        await still(map);
+        if (mine.signal.aborted) return;
         view[part] = data.hotels || data.stops;
         if (data.complete === false) problems.add("Some hotels or stops here could not be loaded.");
-        put("view-dots", Object.values(view).flat());
+        put("view", dotsFor(Object.values(view).flat()));
       } catch (error) {
         if (!mine.signal.aborted) problems.add(error.message);
       }
@@ -114,7 +122,7 @@ export function setUpDots(map, pilot, showClouds) {
       on[key] = input.checked;
       remember("layers", on);
       if (key === "clouds") return showClouds(on.clouds);
-      for (const layer of SOURCES) { map.setFilter(layer, filter()); map.setFilter(`${layer}-names`, filter()); }
+      for (const layer of ["dots", "dots-names"]) map.setFilter(layer, filter());
       lookSoon();
     };
     return make("label", "", input, dot, title);
@@ -122,5 +130,14 @@ export function setUpDots(map, pilot, showClouds) {
   $("layers").append(toggle("clouds", "Drifting snow clouds", "#f4f9ff"), ...Object.entries(GROUPS).map(([key, [title, colour]]) => toggle(key, title, colour)));
   showClouds(on.clouds);
 
-  return { showSpot, hideSpot, spotAt, showSights: things => put("sights-dots", things), showDriveStops: stops => put("drive-dots", stops) };
+  // Hundreds of dots make a flight stutter, and they belong to the place being left. They load again on landing.
+  function clearDots() {
+    stop?.abort();
+    shown = "";
+    view = {};
+    put("view", []);
+    put("sights", []);
+  }
+
+  return { clearDots, showSpot, hideSpot, spotAt, showSights: things => put("sights", dotsFor(things)), showDriveStops: stops => put("drive", dotsFor(stops)) };
 }

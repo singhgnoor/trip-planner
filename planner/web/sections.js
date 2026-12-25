@@ -2,6 +2,7 @@
 // Each one loads on its own, so a slow or broken one never holds up the others.
 import { ask, button, dayText, link, make } from "./util.js";
 import { spotFrom } from "./dots.js";
+import { still } from "./map.js";
 
 const FIRST = 8;  // rows shown before "Show all"
 const km = n => n < 1 ? `${Math.round(n * 100) * 10} m` : `${n < 10 ? n.toFixed(1) : Math.round(n)} km`;
@@ -95,13 +96,15 @@ export const waiting = seconds => seconds < 10 ? "Looking…"
   : `Still looking (${seconds} s). The first look at a place can take over a minute, because the free services are slow.`;
 
 // Fills one box with one lookup. draw(data) returns the nodes to show.
-export async function fill(box, address, signal, draw, onState = () => {}) {
-  const again = () => fill(box, address, signal, draw, onState);
+export async function fill(map, box, address, signal, draw, onState = () => {}) {
+  const again = () => fill(map, box, address, signal, draw, onState);
   const status = make("p", "", waiting(0));
   box.replaceChildren(status);
   onState("looking…");
   try {
     const data = await ask(address, { signal, onWait: seconds => { status.textContent = waiting(seconds); } });
+    await still(map);
+    if (signal.aborted) return null;
     box.replaceChildren(...draw(data), ...notes(data, again));
     return data;
   } catch (error) {
@@ -115,13 +118,14 @@ export async function fill(box, address, signal, draw, onState = () => {}) {
 
 const SECTIONS = [["news", "News"], ["things", "Things to do"], ["hotels", "Places to stay"], ["road_stops", "Fuel and other stops"]];
 
-export function showSections(container, placeId, signal, showSpot, onThings) {
+export function showSections(map, container, placeId, signal, showSpot, onThings) {
   container.replaceChildren(...SECTIONS.map(([part, title]) => {
     const count = make("span", "count"), box = make("div", "");
     const section = make("details", "section fold", make("summary", "", make("h3", "", title), count), box);
-    fill(box, `/api/place/${part}?id=${encodeURIComponent(placeId)}`, signal, data => {
+    fill(map, box, `/api/place/${part}?id=${encodeURIComponent(placeId)}`, signal, data => {
       const { count: total, none, note, rows, body } = DRAW[part](data, showSpot);
-      count.textContent = data.stale ? `${total}, old data` : data.complete === false ? (total ? `${total} so far` : "not loaded") : total || "none";
+      count.textContent = !total && !data.fetched_at ? "not loaded" : data.stale ? `${total}, old data`
+        : data.complete === false ? `${total} so far` : total || "none";
       if (part === "things") onThings(data.things);
       const empty = total || data.complete === false || !data.fetched_at ? null : make("p", "", none);
       return [note && make("p", "small", note), empty, ...(body || [longList(rows)])].filter(Boolean);

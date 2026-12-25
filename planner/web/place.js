@@ -47,7 +47,7 @@ export function setUpPlaces(map, data, pilot, dots) {
     stop?.abort();
     stop = new AbortController();
     dots.hideSpot();
-    dots.showSights([]);
+    dots.clearDots();
 
     $("name").textContent = place.name;
     $("facts").textContent = [place.state, `${place.elevation_m.toLocaleString("en-IN")} m`,
@@ -87,7 +87,7 @@ export function setUpPlaces(map, data, pilot, dots) {
     // A short wait, so skipping through places does not start lookups for each one.
     const { signal } = stop;
     $("sections").replaceChildren();
-    setTimeout(() => signal.aborted || showSections($("sections"), id, signal, dots.showSpot, dots.showSights), 500);
+    setTimeout(() => signal.aborted || showSections(map, $("sections"), id, signal, dots.showSpot, dots.showSights), 500);
   }
 
   function close() {

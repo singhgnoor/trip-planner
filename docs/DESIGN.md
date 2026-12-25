@@ -53,12 +53,15 @@ downloaded once and checked against a known fingerprint.
 - Pictures are drawn at 1.5 times normal sharpness at most, and lower if the computer cannot keep up.
 - After a flight the camera takes the real ground height, which shifts the view. `makePilot` in `map.js` glides the last bit.
 
-Measured on 25 December 2026 at 2880x1800 on a Radeon 780M, in headless Chrome, with the same flights and
-drags. Time per frame in milliseconds (8.3 is 120 frames a second):
+- All hotels, stops and sights share one map source, and it is emptied before a flight. Card lists are filled after landing.
 
-| | Before joining: middle / slowest 5% | After: middle / slowest 5% |
+Measured on 25 December 2026 at 2880x1800 on a Radeon 780M, in headless Chrome: twelve flights between Manali and Shimla
+on the old snow-only map and twelve on this one, taking turns. Middle value, with the lowest and highest in brackets:
+
+| | Snow-only map | With everything joined |
 |---|---|---|
-| Flying between places, already visited | 8.5 / 25.2 | 8.5 / 25.3 |
-| Dragging the map | 8.4 / 16.8 | 8.4 / 16.8 |
+| Browser work per frame | 14.6 ms (12.4 to 18.9) | 15.5 ms (12.6 to 17.3) |
+| Frames slower than 33 ms | 2.0% (0 to 5.7) | 0.9% (0 to 7.5) |
 
-A visible browser window with other programs open can be slower.
+So joining the parts made no clear difference. Other programs were open, which is why single flights vary so much. A
+visible browser window was not measured.

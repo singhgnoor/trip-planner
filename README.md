@@ -99,7 +99,7 @@ and your browser remembers it. To change it for every browser, edit `home` in `w
 | What you see | What to do |
 |---|---|
 | "Python 3.11 or newer was not found" | Install Python from python.org with **Add python.exe to PATH** ticked, then try again |
-| "Port 8000 is busy" | The planner may already be open: try <http://127.0.0.1:8000>. Or run `start.bat --port 8010` |
+| "Port 8000 is busy" | The planner may already be open: try <http://127.0.0.1:8000>. Or, in a terminal inside the folder, run `.\start.bat --port 8010` |
 | "The setup did not finish" | Check your internet, delete the `.venv` folder and start again. Do the same if you moved the folder |
 | "The planner is not answering" | Its black window was closed. Start it again |
 | Hotels or stops stay on "Looking…", or "The free OpenStreetMap service is busy" | That shared service is often slow. Wait a minute and press **Try again** |

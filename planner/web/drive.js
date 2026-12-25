@@ -71,7 +71,7 @@ export function setUpDrive(map, data, pilot, dots, places) {
     $("drive-places").replaceChildren(...onWay.map(s => placeButton(places.byId.get(s.id), s, places.choose)));
     map.setFilter("drive", ["in", ["get", "key"], ["literal", route.keys]]);
     frame(route);
-    fill($("drive-stops"), `/api/drive/stops?${question}`, mine.signal, drawStops);
+    fill(map, $("drive-stops"), `/api/drive/stops?${question}`, mine.signal, drawStops);
   }
 
   function close() {
