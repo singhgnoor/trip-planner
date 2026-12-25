@@ -82,3 +82,7 @@ The Open-Meteo, EOX and GNews services used here are limited to non-commercial u
 | Descriptions | [Wikipedia](https://en.wikipedia.org), [Wikivoyage](https://en.wikivoyage.org), [Wikidata](https://www.wikidata.org) | CC BY-SA 4.0; Wikidata CC0 |
 | News | [GNews](https://gnews.io) | Free plan terms |
 | Map library | [MapLibre GL JS](https://maplibre.org/) | BSD 3-Clause |
+
+## License
+
+The code is available under the [MIT License](LICENSE). Third-party data and services keep the terms listed above.
