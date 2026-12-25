@@ -152,5 +152,5 @@ places you look at. Your keys go only to the service they belong to.
 | [`road_stops/`](road_stops/README.md) | Fuel, food, help and other stops |
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) is for anyone who
-wants to help, and [CHANGELOG.md](CHANGELOG.md) lists what changed. The repository also has `snowmap/`, an early
-experiment with a native Windows map in Rust. It shows no places yet and is not part of the release.
+wants to help, and [CHANGELOG.md](CHANGELOG.md) lists what changed. The repository also has `snowmap/`, an experimental
+native Windows version of the map, written in Rust. It has its own README and is not part of the release.
