@@ -1,6 +1,6 @@
 // Hotels, stops and sights as dots on the map. They are map layers, not HTML elements, so they cost little to draw.
 import { $, ask, button, collection, link, make, point, recall, remember } from "./util.js";
-import { HALO, LABEL, PLACE_DOTS, pointerOver } from "./map.js";
+import { HALO, LABEL, covered, pointerOver } from "./map.js";
 
 const GROUPS = {
   stay: ["Places to stay", "#ff8ad1"],
@@ -48,7 +48,7 @@ export function setUpDots(map, pilot, showClouds) {
       button("close", "×", hideSpot));
     $("spot").lastChild.ariaLabel = "Close";
     $("spot").hidden = false;
-    if (fly) pilot.fly({ center: [spot.lon, spot.lat], zoom: Math.max(map.getZoom(), 12.5) }, document.querySelector(".card:not([hidden])"));
+    if (fly) pilot.fly({ center: [spot.lon, spot.lat], zoom: Math.max(map.getZoom(), 12.5) }, covered({ card: !!document.querySelector(".card:not([hidden])") }));
   }
 
   function hideSpot() {

@@ -1,6 +1,6 @@
 // A drive between two places: the road, the snow on the way, the stops in order and long gaps without fuel.
 import { $, ask, hours, isNarrow, make, snowTotal } from "./util.js";
-import { NO_KEYS } from "./map.js";
+import { NO_KEYS, covered } from "./map.js";
 import { fill, longList, stopRow } from "./sections.js";
 import { placeButton } from "./place.js";
 
@@ -30,12 +30,11 @@ export function setUpDrive(map, data, pilot, dots, places) {
   function frame(route) {  // fit the whole road on the screen
     const bounds = new maplibregl.LngLatBounds(), keys = new Set(route.keys);
     for (const road of data.roads) if (keys.has(road.key)) for (const at of road.line) bounds.extend(at);
-    const padding = isNarrow() ? { top: 60, left: 30, right: 30, bottom: 30 } : { top: 70, left: 340, right: 60, bottom: 60 };
-    const height = isNarrow() ? 0.5 : 1, width = isNarrow() ? 0 : 390;
-    // Work out the zoom for the part of the screen that the card leaves free.
-    const { zoom, center } = map.cameraForBounds(bounds, { bearing: 0, pitch: 0,
-      padding: { ...padding, right: padding.right + width, bottom: padding.bottom + innerHeight * (1 - height) } });
-    pilot.fly({ center: isNarrow() ? center : bounds.getCenter(), zoom: Math.min(zoom - 0.1, 11), pitch: 30, bearing: 0 }, true);
+    const sides = covered({ panel: $("panel").open });
+    // Leave a margin around the road, inside the part of the screen that is not covered.
+    const padding = Object.fromEntries(Object.entries(sides).map(([side, size]) => [side, size + (isNarrow() ? 35 : 60)]));
+    const { zoom } = map.cameraForBounds(bounds, { bearing: 0, pitch: 0, padding });
+    pilot.fly({ center: bounds.getCenter(), zoom: Math.min(zoom - 0.1, 11), pitch: 30, bearing: 0 }, sides);
   }
 
   async function show(from, to) {

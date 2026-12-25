@@ -1,6 +1,6 @@
 // Starts the page: gets the forecast, makes the map and connects the parts.
 import { $, BANDS, MIN_CM, ask, calm, isNarrow, make, recall, remember, snowTotal } from "./util.js";
-import { PLACE_DOTS, addPlaces, makeMap, makePilot, placeAt, pointerOver } from "./map.js";
+import { PLACE_DOTS, addPlaces, covered, makeMap, makePilot, placeAt, pointerOver } from "./map.js";
 import { snowClouds } from "./clouds.js";
 import { setUpDots } from "./dots.js";
 import { setUpPlaces } from "./place.js";
@@ -80,7 +80,7 @@ async function start() {
   pointerOver(map, PLACE_DOTS);
   $("go").onchange = () => $("go").value && places.choose($("go").value);
   for (const x of document.querySelectorAll(".card .close")) x.onclick = closeCard;
-  for (const back of document.querySelectorAll(".card .back")) back.onclick = () => { places.close(); drive.close(); pilot.fly(overview, false); };
+  for (const back of document.querySelectorAll(".card .back")) back.onclick = () => { places.close(); drive.close(); pilot.fly(overview, covered({ card: false })); };
   addEventListener("keydown", e => {
     if (e.key === "Escape") $("spot").hidden ? closeCard() : dots.hideSpot();
   });

@@ -1,6 +1,6 @@
 // The card of one place: its snow, the road ahead, and the parts that load after the click.
 import { $, accessText, button, colourOf, dayText, hours, isNarrow, make, snowTotal } from "./util.js";
-import { NO_KEYS } from "./map.js";
+import { NO_KEYS, covered } from "./map.js";
 import { showSections } from "./sections.js";
 
 function skyText(code) {  // WMO weather codes, as used by Open-Meteo
@@ -82,7 +82,7 @@ export function setUpPlaces(map, data, pilot, dots) {
     $("place").scrollTop = 0;
     $("name").focus({ preventScroll: true });
     if (isNarrow()) $("panel").open = false;
-    pilot.fly({ center: [place.lon, place.lat], zoom: 10.6, pitch: 64, bearing }, true, true);
+    pilot.fly({ center: [place.lon, place.lat], zoom: 10.6, pitch: 64, bearing }, covered(), true);
 
     // A short wait, so skipping through places does not start lookups for each one.
     const { signal } = stop;

@@ -118,6 +118,12 @@ export function pointerOver(map, layers) {
 }
 export { PLACE_DOTS };
 
+// How much of each side of the screen is covered, so the camera can aim at the middle of what is left.
+export function covered({ card = true, panel = false } = {}) {
+  if (isNarrow()) return { top: 0, left: 0, right: 0, bottom: card ? Math.round(innerHeight * 0.5) : 0 };
+  return { top: 0, left: panel ? 320 : 0, right: card ? 390 : 0, bottom: 0 };
+}
+
 // Moves the camera. MapLibre keeps the old ground height during a flight. freezeElevation makes it take
 // the real height on landing, which moves the view slightly, so glide the last bit to the target.
 export function makePilot(map, calm) {
@@ -130,13 +136,10 @@ export function makePilot(map, calm) {
     if (Math.hypot(now.lng - view.center[0], now.lat - view.center[1]) < 0.003 && Math.abs(map.getZoom() - view.zoom) < 0.05) return;
     calm.matches ? map.jumpTo(view) : map.easeTo({ ...view, duration: 600, freezeElevation: true });
   });
-  const cardSpace = open => !open ? { top: 0, left: 0, right: 0, bottom: 0 }
-    : isNarrow() ? { top: 0, left: 0, right: 0, bottom: Math.round(innerHeight * 0.5) } : { top: 0, left: 0, right: 390, bottom: 0 };
-
   return {
-    fly(view, cardOpen, settle = false) {
+    fly(view, padding, settle = false) {
       settling = settle ? { center: view.center, zoom: view.zoom } : null;
-      const whole = { ...view, padding: cardSpace(cardOpen) };
+      const whole = { ...view, padding };
       calm.matches ? map.jumpTo(whole) : map.flyTo({ ...whole, duration: 2600, curve: 1.3, freezeElevation: true });
     },
     stop() { settling = null; },

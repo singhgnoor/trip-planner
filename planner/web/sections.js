@@ -35,7 +35,8 @@ export const contact = item => [
 const DRAW = {
   news(data) {
     return { count: data.articles.length, none: "No recent news about this place or its area.", rows: data.articles.map(a => {
-      const urgent = a.topics.filter(t => t === "road" || t === "landslide");
+      const clip = /\b(viral|video|reels?|watch)\b/i.test(a.title);  // same rule as news.py: not road news
+      const urgent = clip ? [] : a.topics.filter(t => t === "road" || t === "landslide");
       const area = a.level === "place" ? "" : ` · ${a.level} news: ${a.area}`;
       return make("div", "row", ...urgent.slice(0, 1).map(t => make("span", "tag", t)), link(a.title, a.link) || a.title,
         make("small", "", `${dayText(a.date, { day: "numeric", month: "short", year: "numeric" })} · ${a.source}${area}`));
