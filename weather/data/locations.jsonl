@@ -1,0 +1,95 @@
+{"id":"jalandhar","name":"Jalandhar","state":"Punjab","lat":31.3260,"lon":75.5762,"elevation_m":235,"type":"hub"}
+{"id":"delhi","name":"Delhi","state":"Delhi","lat":28.6139,"lon":77.2090,"elevation_m":216,"type":"hub"}
+{"id":"chandigarh","name":"Chandigarh","state":"Chandigarh","lat":30.7333,"lon":76.7794,"elevation_m":321,"type":"hub"}
+{"id":"dharampur_hp","name":"Dharampur (Solan)","state":"Himachal Pradesh","lat":30.8990,"lon":77.0190,"elevation_m":1500,"type":"junction"}
+{"id":"kasauli","name":"Kasauli","state":"Himachal Pradesh","lat":30.9010,"lon":76.9649,"elevation_m":1900,"type":"hill"}
+{"id":"solan","name":"Solan","state":"Himachal Pradesh","lat":30.9084,"lon":77.0999,"elevation_m":1550,"type":"hill"}
+{"id":"shimla","name":"Shimla","state":"Himachal Pradesh","lat":31.1048,"lon":77.1734,"elevation_m":2200,"type":"hill"}
+{"id":"kufri","name":"Kufri","state":"Himachal Pradesh","lat":31.0979,"lon":77.2678,"elevation_m":2600,"type":"hill"}
+{"id":"chail","name":"Chail","state":"Himachal Pradesh","lat":30.9690,"lon":77.1970,"elevation_m":2200,"type":"hill"}
+{"id":"theog","name":"Theog","state":"Himachal Pradesh","lat":31.1210,"lon":77.3590,"elevation_m":2236,"type":"hill"}
+{"id":"kharapathar","name":"Kharapathar","state":"Himachal Pradesh","lat":31.1226,"lon":77.6277,"elevation_m":2670,"type":"hill"}
+{"id":"narkanda","name":"Narkanda","state":"Himachal Pradesh","lat":31.2580,"lon":77.4600,"elevation_m":2700,"type":"hill"}
+{"id":"rampur","name":"Rampur Bushahr","state":"Himachal Pradesh","lat":31.4490,"lon":77.6300,"elevation_m":1020,"type":"town"}
+{"id":"jeori","name":"Jeori","state":"Himachal Pradesh","lat":31.5300,"lon":77.7800,"elevation_m":1300,"type":"junction"}
+{"id":"sarahan","name":"Sarahan","state":"Himachal Pradesh","lat":31.5120,"lon":77.7930,"elevation_m":2165,"type":"hill"}
+{"id":"karcham","name":"Karcham","state":"Himachal Pradesh","lat":31.5020,"lon":78.1800,"elevation_m":1900,"type":"junction"}
+{"id":"sangla","name":"Sangla","state":"Himachal Pradesh","lat":31.4250,"lon":78.2640,"elevation_m":2650,"type":"hill"}
+{"id":"chitkul","name":"Chitkul","state":"Himachal Pradesh","lat":31.3520,"lon":78.4370,"elevation_m":3450,"type":"hill"}
+{"id":"reckong_peo","name":"Reckong Peo","state":"Himachal Pradesh","lat":31.5380,"lon":78.2710,"elevation_m":2290,"type":"town"}
+{"id":"kalpa","name":"Kalpa","state":"Himachal Pradesh","lat":31.5370,"lon":78.2550,"elevation_m":2900,"type":"hill"}
+{"id":"nako","name":"Nako","state":"Himachal Pradesh","lat":31.8810,"lon":78.6270,"elevation_m":3625,"type":"hill"}
+{"id":"tabo","name":"Tabo","state":"Himachal Pradesh","lat":32.0930,"lon":78.3830,"elevation_m":3280,"type":"hill"}
+{"id":"kaza","name":"Kaza","state":"Himachal Pradesh","lat":32.2260,"lon":78.0710,"elevation_m":3650,"type":"hill"}
+{"id":"bilaspur","name":"Bilaspur","state":"Himachal Pradesh","lat":31.3300,"lon":76.7600,"elevation_m":610,"type":"town"}
+{"id":"mandi","name":"Mandi","state":"Himachal Pradesh","lat":31.7080,"lon":76.9320,"elevation_m":760,"type":"town"}
+{"id":"aut","name":"Aut","state":"Himachal Pradesh","lat":31.7450,"lon":77.2050,"elevation_m":1000,"type":"junction"}
+{"id":"jibhi","name":"Jibhi","state":"Himachal Pradesh","lat":31.5930,"lon":77.3480,"elevation_m":1800,"type":"hill"}
+{"id":"jalori_pass","name":"Jalori Pass","state":"Himachal Pradesh","lat":31.5350,"lon":77.3730,"elevation_m":3120,"type":"pass"}
+{"id":"bhuntar","name":"Bhuntar","state":"Himachal Pradesh","lat":31.8840,"lon":77.1480,"elevation_m":1090,"type":"junction"}
+{"id":"kasol","name":"Kasol","state":"Himachal Pradesh","lat":32.0100,"lon":77.3150,"elevation_m":1580,"type":"hill"}
+{"id":"tosh","name":"Tosh","state":"Himachal Pradesh","lat":32.0130,"lon":77.4540,"elevation_m":2400,"type":"hill"}
+{"id":"kullu","name":"Kullu","state":"Himachal Pradesh","lat":31.9580,"lon":77.1090,"elevation_m":1280,"type":"town"}
+{"id":"manali","name":"Manali","state":"Himachal Pradesh","lat":32.2432,"lon":77.1892,"elevation_m":2050,"type":"hill"}
+{"id":"solang","name":"Solang Valley","state":"Himachal Pradesh","lat":32.3160,"lon":77.1570,"elevation_m":2560,"type":"hill"}
+{"id":"sissu","name":"Sissu","state":"Himachal Pradesh","lat":32.4790,"lon":77.1240,"elevation_m":3120,"type":"hill"}
+{"id":"keylong","name":"Keylong","state":"Himachal Pradesh","lat":32.5710,"lon":77.0320,"elevation_m":3080,"type":"hill"}
+{"id":"jispa","name":"Jispa","state":"Himachal Pradesh","lat":32.6354,"lon":77.1768,"elevation_m":3200,"type":"hill"}
+{"id":"pathankot","name":"Pathankot","state":"Punjab","lat":32.2740,"lon":75.6520,"elevation_m":330,"type":"hub"}
+{"id":"dalhousie","name":"Dalhousie","state":"Himachal Pradesh","lat":32.5370,"lon":75.9710,"elevation_m":1970,"type":"hill"}
+{"id":"khajjiar","name":"Khajjiar","state":"Himachal Pradesh","lat":32.5460,"lon":76.0580,"elevation_m":1920,"type":"hill"}
+{"id":"chamba_hp","name":"Chamba","state":"Himachal Pradesh","lat":32.5530,"lon":76.1260,"elevation_m":1000,"type":"town"}
+{"id":"bharmour","name":"Bharmour","state":"Himachal Pradesh","lat":32.4420,"lon":76.5370,"elevation_m":2130,"type":"hill"}
+{"id":"dharamshala","name":"Dharamshala","state":"Himachal Pradesh","lat":32.2190,"lon":76.3234,"elevation_m":1400,"type":"hill"}
+{"id":"mcleodganj","name":"McLeod Ganj","state":"Himachal Pradesh","lat":32.2426,"lon":76.3213,"elevation_m":1770,"type":"hill"}
+{"id":"palampur","name":"Palampur","state":"Himachal Pradesh","lat":32.1110,"lon":76.5360,"elevation_m":1220,"type":"hill"}
+{"id":"bir","name":"Bir","state":"Himachal Pradesh","lat":32.0430,"lon":76.7230,"elevation_m":1400,"type":"hill"}
+{"id":"jammu","name":"Jammu","state":"Jammu & Kashmir","lat":32.7266,"lon":74.8570,"elevation_m":327,"type":"hub"}
+{"id":"udhampur","name":"Udhampur","state":"Jammu & Kashmir","lat":32.9160,"lon":75.1420,"elevation_m":750,"type":"town"}
+{"id":"patnitop","name":"Patnitop","state":"Jammu & Kashmir","lat":33.0870,"lon":75.3270,"elevation_m":2020,"type":"hill"}
+{"id":"banihal","name":"Banihal","state":"Jammu & Kashmir","lat":33.4360,"lon":75.1960,"elevation_m":1660,"type":"town"}
+{"id":"anantnag","name":"Anantnag","state":"Jammu & Kashmir","lat":33.7310,"lon":75.1490,"elevation_m":1600,"type":"town"}
+{"id":"pahalgam","name":"Pahalgam","state":"Jammu & Kashmir","lat":34.0150,"lon":75.3180,"elevation_m":2200,"type":"hill"}
+{"id":"srinagar","name":"Srinagar","state":"Jammu & Kashmir","lat":34.0837,"lon":74.7973,"elevation_m":1585,"type":"hub"}
+{"id":"tangmarg","name":"Tangmarg","state":"Jammu & Kashmir","lat":34.0600,"lon":74.4240,"elevation_m":2150,"type":"hill"}
+{"id":"gulmarg","name":"Gulmarg","state":"Jammu & Kashmir","lat":34.0500,"lon":74.3800,"elevation_m":2650,"type":"hill"}
+{"id":"yusmarg","name":"Yusmarg","state":"Jammu & Kashmir","lat":33.8320,"lon":74.6650,"elevation_m":2400,"type":"hill"}
+{"id":"sonamarg","name":"Sonamarg","state":"Jammu & Kashmir","lat":34.3030,"lon":75.2930,"elevation_m":2740,"type":"hill"}
+{"id":"drass","name":"Drass","state":"Ladakh","lat":34.4280,"lon":75.7510,"elevation_m":3069,"type":"hill"}
+{"id":"kargil","name":"Kargil","state":"Ladakh","lat":34.5570,"lon":76.1260,"elevation_m":2680,"type":"town"}
+{"id":"leh","name":"Leh","state":"Ladakh","lat":34.1642,"lon":77.5848,"elevation_m":3500,"type":"hub"}
+{"id":"khardung_la","name":"Khardung La","state":"Ladakh","lat":34.2787,"lon":77.6047,"elevation_m":5359,"type":"pass"}
+{"id":"diskit","name":"Diskit (Nubra)","state":"Ladakh","lat":34.5410,"lon":77.5600,"elevation_m":3140,"type":"hill"}
+{"id":"dehradun","name":"Dehradun","state":"Uttarakhand","lat":30.3165,"lon":78.0322,"elevation_m":640,"type":"hub"}
+{"id":"mussoorie","name":"Mussoorie","state":"Uttarakhand","lat":30.4590,"lon":78.0660,"elevation_m":2000,"type":"hill"}
+{"id":"dhanaulti","name":"Dhanaulti","state":"Uttarakhand","lat":30.4270,"lon":78.2380,"elevation_m":2250,"type":"hill"}
+{"id":"chamba_uk","name":"Chamba (Tehri)","state":"Uttarakhand","lat":30.3460,"lon":78.3950,"elevation_m":1600,"type":"town"}
+{"id":"chakrata","name":"Chakrata","state":"Uttarakhand","lat":30.7020,"lon":77.8690,"elevation_m":2120,"type":"hill"}
+{"id":"uttarkashi","name":"Uttarkashi","state":"Uttarakhand","lat":30.7270,"lon":78.4430,"elevation_m":1160,"type":"town"}
+{"id":"harsil","name":"Harsil","state":"Uttarakhand","lat":31.0380,"lon":78.7380,"elevation_m":2620,"type":"hill"}
+{"id":"rishikesh","name":"Rishikesh","state":"Uttarakhand","lat":30.0869,"lon":78.2676,"elevation_m":370,"type":"hub"}
+{"id":"rudraprayag","name":"Rudraprayag","state":"Uttarakhand","lat":30.2850,"lon":78.9810,"elevation_m":690,"type":"town"}
+{"id":"ukhimath","name":"Ukhimath","state":"Uttarakhand","lat":30.5180,"lon":79.0950,"elevation_m":1310,"type":"town"}
+{"id":"chopta","name":"Chopta","state":"Uttarakhand","lat":30.4860,"lon":79.1990,"elevation_m":2680,"type":"hill"}
+{"id":"joshimath","name":"Joshimath","state":"Uttarakhand","lat":30.5550,"lon":79.5650,"elevation_m":1890,"type":"town"}
+{"id":"auli","name":"Auli","state":"Uttarakhand","lat":30.5290,"lon":79.5700,"elevation_m":2800,"type":"hill"}
+{"id":"badrinath","name":"Badrinath","state":"Uttarakhand","lat":30.7440,"lon":79.4930,"elevation_m":3100,"type":"hill"}
+{"id":"kotdwar","name":"Kotdwar","state":"Uttarakhand","lat":29.7460,"lon":78.5220,"elevation_m":450,"type":"town"}
+{"id":"lansdowne","name":"Lansdowne","state":"Uttarakhand","lat":29.8380,"lon":78.6870,"elevation_m":1700,"type":"hill"}
+{"id":"haldwani","name":"Haldwani","state":"Uttarakhand","lat":29.2183,"lon":79.5130,"elevation_m":424,"type":"hub"}
+{"id":"nainital","name":"Nainital","state":"Uttarakhand","lat":29.3919,"lon":79.4542,"elevation_m":2000,"type":"hill"}
+{"id":"bhowali","name":"Bhowali","state":"Uttarakhand","lat":29.3820,"lon":79.5190,"elevation_m":1650,"type":"town"}
+{"id":"mukteshwar","name":"Mukteshwar","state":"Uttarakhand","lat":29.4720,"lon":79.6480,"elevation_m":2280,"type":"hill"}
+{"id":"almora","name":"Almora","state":"Uttarakhand","lat":29.5970,"lon":79.6590,"elevation_m":1640,"type":"hill"}
+{"id":"kausani","name":"Kausani","state":"Uttarakhand","lat":29.8430,"lon":79.6030,"elevation_m":1890,"type":"hill"}
+{"id":"chaukori","name":"Chaukori","state":"Uttarakhand","lat":29.8360,"lon":80.0310,"elevation_m":2010,"type":"hill"}
+{"id":"munsiyari","name":"Munsiyari","state":"Uttarakhand","lat":30.0670,"lon":80.2380,"elevation_m":2200,"type":"hill"}
+{"id":"siliguri","name":"Siliguri","state":"West Bengal","lat":26.7271,"lon":88.3953,"elevation_m":122,"type":"hub"}
+{"id":"darjeeling","name":"Darjeeling","state":"West Bengal","lat":27.0410,"lon":88.2663,"elevation_m":2040,"type":"hill"}
+{"id":"gangtok","name":"Gangtok","state":"Sikkim","lat":27.3314,"lon":88.6138,"elevation_m":1650,"type":"hill"}
+{"id":"tsomgo","name":"Tsomgo Lake","state":"Sikkim","lat":27.3740,"lon":88.7630,"elevation_m":3750,"type":"hill"}
+{"id":"lachung","name":"Lachung","state":"Sikkim","lat":27.6890,"lon":88.7430,"elevation_m":2700,"type":"hill"}
+{"id":"tezpur","name":"Tezpur","state":"Assam","lat":26.6510,"lon":92.7830,"elevation_m":60,"type":"hub"}
+{"id":"bomdila","name":"Bomdila","state":"Arunachal Pradesh","lat":27.2640,"lon":92.4240,"elevation_m":2415,"type":"hill"}
+{"id":"dirang","name":"Dirang","state":"Arunachal Pradesh","lat":27.3580,"lon":92.2410,"elevation_m":1560,"type":"hill"}
+{"id":"tawang","name":"Tawang","state":"Arunachal Pradesh","lat":27.5860,"lon":91.8650,"elevation_m":3000,"type":"hill"}

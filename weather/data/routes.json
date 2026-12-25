@@ -1,0 +1,72 @@
+{
+  "routes": [
+    {"id": "jalandhar-pathankot", "name": "Jalandhar - Pathankot", "stops": ["jalandhar", "pathankot"]},
+    {"id": "jalandhar-chandigarh", "name": "Jalandhar - Chandigarh", "stops": ["jalandhar", "chandigarh"]},
+    {"id": "jalandhar-bilaspur", "name": "Jalandhar - Bilaspur", "stops": ["jalandhar", "bilaspur"]},
+    {"id": "jalandhar-mandi", "name": "Jalandhar - Mandi", "stops": ["jalandhar", "mandi"]},
+    {"id": "jalandhar-delhi", "name": "Jalandhar - Delhi", "stops": ["jalandhar", "delhi"]},
+    {"id": "jalandhar-kotdwar", "name": "Jalandhar - Kotdwar", "stops": ["jalandhar", "kotdwar"]},
+    {"id": "jalandhar-haldwani", "name": "Jalandhar - Haldwani", "stops": ["jalandhar", "haldwani"]},
+    {"id": "chandigarh-dehradun", "name": "Chandigarh - Dehradun - Rishikesh", "stops": ["chandigarh", "dehradun", "rishikesh"]},
+    {"id": "delhi-chandigarh", "name": "Delhi - Chandigarh", "stops": ["delhi", "chandigarh"]},
+    {"id": "delhi-dehradun", "name": "Delhi - Dehradun", "stops": ["delhi", "dehradun"]},
+    {"id": "delhi-rishikesh", "name": "Delhi - Rishikesh", "stops": ["delhi", "rishikesh"]},
+    {"id": "delhi-kotdwar", "name": "Delhi - Lansdowne", "stops": ["delhi", "kotdwar", "lansdowne"]},
+    {"id": "delhi-haldwani", "name": "Delhi - Haldwani", "stops": ["delhi", "haldwani"]},
+    {"id": "chandigarh-jammu", "name": "Chandigarh - Pathankot - Jammu", "stops": ["chandigarh", "pathankot", "jammu"]},
+
+    {"id": "shimla-kinnaur", "name": "Shimla - Narkanda - Kinnaur - Spiti", "stops": ["chandigarh", "dharampur_hp", "solan", "shimla", "kufri", "theog", "narkanda", "rampur", "jeori", "karcham", "reckong_peo", "nako", "tabo", "kaza"]},
+    {"id": "kasauli", "name": "Kasauli side road", "stops": ["dharampur_hp", "kasauli"]},
+    {"id": "chail", "name": "Chail side road", "stops": ["kufri", "chail"]},
+    {"id": "kharapathar", "name": "Theog - Kharapathar", "stops": ["theog", "kharapathar"]},
+    {"id": "sarahan", "name": "Sarahan side road", "stops": ["jeori", "sarahan"]},
+    {"id": "sangla", "name": "Sangla valley", "stops": ["karcham", "sangla", "chitkul"]},
+    {"id": "kalpa", "name": "Kalpa side road", "stops": ["reckong_peo", "kalpa"]},
+
+    {"id": "manali-lahaul", "name": "Mandi - Kullu - Manali - Lahaul", "stops": ["chandigarh", "bilaspur", "mandi", "aut", "bhuntar", "kullu", "manali", "sissu", "keylong", "jispa"]},
+    {"id": "jalori", "name": "Jibhi - Jalori Pass", "stops": ["aut", "jibhi", "jalori_pass"]},
+    {"id": "parvati", "name": "Parvati valley", "stops": ["bhuntar", "kasol", "tosh"]},
+    {"id": "solang", "name": "Solang side road", "stops": ["manali", "solang"]},
+
+    {"id": "chamba", "name": "Dalhousie - Khajjiar - Bharmour", "stops": ["pathankot", "dalhousie", "khajjiar", "chamba_hp", "bharmour"]},
+    {"id": "kangra", "name": "Kangra valley", "stops": ["pathankot", "dharamshala", "palampur", "bir"]},
+    {"id": "mcleodganj", "name": "McLeod Ganj side road", "stops": ["dharamshala", "mcleodganj"]},
+
+    {"id": "kashmir", "name": "Jammu - Srinagar", "stops": ["jammu", "udhampur", "banihal", "anantnag", "srinagar"]},
+    {"id": "patnitop", "name": "Patnitop side road", "stops": ["udhampur", "patnitop"]},
+    {"id": "pahalgam", "name": "Pahalgam valley", "stops": ["anantnag", "pahalgam"]},
+    {"id": "gulmarg", "name": "Srinagar - Gulmarg", "stops": ["srinagar", "tangmarg", "gulmarg"]},
+    {"id": "yusmarg", "name": "Yusmarg side road", "stops": ["srinagar", "yusmarg"]},
+    {"id": "srinagar-leh", "name": "Srinagar - Sonamarg - Leh", "stops": ["srinagar", "sonamarg", "drass", "kargil", "leh"]},
+    {"id": "nubra", "name": "Leh - Nubra", "stops": ["leh", "khardung_la", "diskit"]},
+
+    {"id": "mussoorie", "name": "Mussoorie - Dhanaulti", "stops": ["dehradun", "mussoorie", "dhanaulti", "chamba_uk"]},
+    {"id": "chakrata", "name": "Chakrata", "stops": ["dehradun", "chakrata"]},
+    {"id": "gangotri", "name": "Uttarkashi - Harsil", "stops": ["rishikesh", "chamba_uk", "uttarkashi", "harsil"]},
+    {"id": "badrinath", "name": "Joshimath - Badrinath", "stops": ["rishikesh", "rudraprayag", "joshimath", "badrinath"]},
+    {"id": "auli", "name": "Auli side road", "stops": ["joshimath", "auli"]},
+    {"id": "chopta", "name": "Ukhimath - Chopta", "stops": ["rudraprayag", "ukhimath", "chopta"]},
+    {"id": "nainital", "name": "Nainital", "stops": ["haldwani", "nainital"]},
+    {"id": "kumaon", "name": "Almora - Kausani", "stops": ["haldwani", "bhowali", "almora", "kausani"]},
+    {"id": "mukteshwar", "name": "Mukteshwar side road", "stops": ["bhowali", "mukteshwar"]},
+    {"id": "munsiyari", "name": "Chaukori - Munsiyari", "stops": ["almora", "chaukori", "munsiyari"]},
+
+    {"id": "darjeeling", "name": "Darjeeling", "stops": ["siliguri", "darjeeling"]},
+    {"id": "sikkim", "name": "Gangtok - Lachung", "stops": ["siliguri", "gangtok", "lachung"]},
+    {"id": "tsomgo", "name": "Tsomgo side road", "stops": ["gangtok", "tsomgo"]},
+    {"id": "tawang", "name": "Bomdila - Tawang", "stops": ["tezpur", "bomdila", "dirang", "tawang"]}
+  ],
+  "winter_access": [
+    {"from": "sonamarg", "to": "drass", "status": "closed", "months": [12, 1, 2, 3, 4], "note": "Zoji La is usually shut by snow"},
+    {"from": "joshimath", "to": "badrinath", "status": "closed", "months": [11, 12, 1, 2, 3, 4], "note": "Badrinath shuts for winter"},
+    {"from": "jibhi", "to": "jalori_pass", "status": "closed", "months": [12, 1, 2, 3], "note": "Jalori Pass is often shut by snow"},
+    {"from": "manali", "to": "sissu", "status": "check", "months": [11, 12, 1, 2, 3], "note": "Atal Tunnel access can be restricted after snow"},
+    {"from": "leh", "to": "khardung_la", "status": "check", "months": [11, 12, 1, 2, 3, 4], "note": "High pass, can shut without warning"},
+    {"from": "sangla", "to": "chitkul", "status": "check", "months": [12, 1, 2, 3], "note": "Often snowed in"},
+    {"from": "reckong_peo", "to": "nako", "status": "check", "months": [12, 1, 2, 3], "note": "Snow and rockfall can block the road"},
+    {"from": "ukhimath", "to": "chopta", "status": "check", "months": [12, 1, 2, 3], "note": "Last stretch is often snowed in"},
+    {"from": "uttarkashi", "to": "harsil", "status": "check", "months": [12, 1, 2, 3], "note": "Snow can block the road"},
+    {"from": "gangtok", "to": "tsomgo", "status": "check", "months": [12, 1, 2, 3], "note": "Permit needed, can shut after snow"},
+    {"from": "dirang", "to": "tawang", "status": "check", "months": [12, 1, 2, 3], "note": "Permit needed, snow around Sela"}
+  ]
+}
