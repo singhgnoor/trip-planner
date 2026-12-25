@@ -1,6 +1,6 @@
 # Changes
 
-## 1.2.0 (unreleased)
+## 1.2.0 (25 December 2026)
 
 - The Windows app has a drive planner: the road, snow on the way, stops in driving order and long gaps without fuel.
 - News, websites, phone numbers and sources open with a click in the Windows app.
