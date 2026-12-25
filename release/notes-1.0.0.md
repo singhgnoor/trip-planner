@@ -10,7 +10,7 @@ drive times from your home town, news, things to do, places to stay, and fuel st
 3. Double-click **start.bat**.
 
 No account or key is needed. A free GNews key adds news. The
-[README](https://github.com/singhgnoor/trip-plannar#readme) covers keys, changing the home town and fixing problems.
+[README](https://github.com/singhgnoor/trip-planner#readme) covers keys, changing the home town and fixing problems.
 
 ### Please know
 

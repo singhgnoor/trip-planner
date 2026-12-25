@@ -35,7 +35,7 @@ one how far it was, whether its road was open, and what lay beyond it. This map 
 1. **Get Python**, if you do not have it: download it from [python.org](https://www.python.org/downloads/)
    and tick **Add python.exe to PATH** in the installer. You need version 3.11 or newer.
 2. **Get the planner**: download `trip-planner-….zip` from the
-   [Releases page](https://github.com/singhgnoor/trip-plannar/releases). Right-click it, choose
+   [Releases page](https://github.com/singhgnoor/trip-planner/releases). Right-click it, choose
    **Extract All**, and open the new folder.
 3. **Double-click `start.bat`.** If Windows says it protected your PC, that is because the file is not signed.
    You can open it in Notepad to read what it does, then choose **More info** and **Run anyway**.
@@ -53,8 +53,8 @@ does not work for you, please open an issue.
 ### With Git, by hand
 
 ```powershell
-git clone https://github.com/singhgnoor/trip-plannar.git
-cd trip-plannar
+git clone https://github.com/singhgnoor/trip-planner.git
+cd trip-planner
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\python.exe planner\server.py --open
@@ -77,7 +77,7 @@ a filter for places within a chosen number of hours from home. It gets its data 
 
 It is not in the download. You need the repository, [Rust](https://rustup.rs), and one run of `weather/build_terrain.py`,
 which makes about 360 MB of mountain data. Everyone has to make their own, because the licence of the satellite photo does
-not allow sharing it. The [snowmap README](https://github.com/singhgnoor/trip-plannar/blob/master/snowmap/README.md) has
+not allow sharing it. The [snowmap README](https://github.com/singhgnoor/trip-planner/blob/master/snowmap/README.md) has
 the setup and controls.
 
 ## Make it yours
