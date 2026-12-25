@@ -10,7 +10,7 @@ serves a browser version.
 
 ![3D map with roads from Jalandhar and dots showing the snow forecast at each place](docs/map.jpg)
 
-| Hotels around Manali | Drive planner (browser version) |
+| Hotels around Manali | Drive planner |
 |---|---|
 | ![A hotel in Manali marked with a pin, with its details and the list of hotels](docs/place.jpg) | ![Drive from Shimla to Narkanda, with a fuel warning](docs/drive.jpg) |
 
@@ -20,10 +20,10 @@ serves a browser version.
 - Hotels, treks, lakes, temples, fuel and medical stops around a place, marked on the map
 - Recent news near each place
 - Drive times from home, and the snow further along the road
+- Routes between any two connected places, with stops in driving order and warnings for gaps of over 40 km between fuel
+  pumps
 - Roads that usually close in winter, marked by month
 - Local caching, with offline use of saved data
-- Browser version only: routes between any two connected places, with stops in driving order and warnings for gaps of over
-  40 km between fuel pumps
 
 ## Quick start
 
@@ -53,7 +53,7 @@ The API key is optional. Copy `.env.example` to `.env` to set it.
 | Setting | Purpose |
 |---|---|
 | `GNEWS_KEY` in `.env` | News, from [GNews](https://gnews.io) |
-| `home` in `weather/config.json` | Default starting point for drive times |
+| `home` in `weather/config.json` | Default starting point for drive times. Both versions also have a menu for it |
 
 ## Limitations
 

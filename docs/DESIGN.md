@@ -72,5 +72,5 @@ trip logic and uses the same `/api/map` and `/api/place/` routes as the page, so
 backward compatible. See its [README](../snowmap/README.md).
 
 It was measured at about 119 frames per second on an RTX 5060 and 115 on a Radeon 780M, at 2880x1800 with a 120 Hz limit.
-Its terrain files, `terrain.bin` and `horizon.bin`, contain EOX imagery and are shared
+Its terrain files, `terrain.bin`, `east.bin` and `horizon.bin`, contain EOX imagery and are shared
 under [CC BY-NC-SA 4.0](../snowmap/assets/LICENSE.md). They are not in the repository because of their size.

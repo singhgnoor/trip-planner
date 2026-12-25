@@ -114,7 +114,7 @@ def main():
         bundle.extractall(folder)
     committed.unlink()
     shutil.copy2(app, folder)
-    for name in ("terrain.bin", "horizon.bin"):
+    for name in ("terrain.bin", "east.bin", "horizon.bin"):
         shutil.copy2(APP / "assets" / name, folder / "snowmap/assets")
     add_python(folder / "python")
     (folder / "THIRD-PARTY.txt").write_text(rust_licences(), encoding="utf-8")

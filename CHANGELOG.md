@@ -1,5 +1,13 @@
 # Changes
 
+## 1.2.0 (unreleased)
+
+- The Windows app has a drive planner: the road, snow on the way, stops in driving order and long gaps without fuel.
+- News, websites, phone numbers and sources open with a click in the Windows app.
+- The home town can be chosen in the Windows app, and snow clouds turned off. Both are remembered.
+- The Windows app shows the nine places in Sikkim, Arunachal and the plains below them.
+- Stops are grouped by type, and lakes that freeze are marked, as in the browser version.
+
 ## 1.1.0 (25 December 2026)
 
 - Choosing a hotel, sight or stop in a card marks it on the map with a named pin and highlights it in the list.
