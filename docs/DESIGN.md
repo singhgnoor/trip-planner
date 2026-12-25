@@ -7,7 +7,7 @@
     |-- weather/       Open-Meteo, map tiles
     |-- news/          GNews
     |-- things_to_do/  OpenStreetMap, Wikipedia, Wikivoyage, Wikidata
-    |-- hotels/        OpenStreetMap, LiteAPI
+    |-- hotels/        OpenStreetMap
     |-- road_stops/    OpenStreetMap
     '-- places/        shared list of places and roads
 ```

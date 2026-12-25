@@ -36,12 +36,11 @@ A packaged version is on the [releases page](https://github.com/singhgnoor/trip-
 
 ## Configuration
 
-API keys are optional. Copy `.env.example` to `.env` to set them.
+The API key is optional. Copy `.env.example` to `.env` to set it.
 
 | Setting | Purpose |
 |---|---|
 | `GNEWS_KEY` in `.env` | News, from [GNews](https://gnews.io) |
-| `LITEAPI_KEY` in `.env` | Hotel prices, from LiteAPI. Not yet tested with a production key; see [the notes](hotels/RESEARCH.md) |
 | `home` in `weather/config.json` | Default starting point for drive times |
 
 ## Native Windows client
@@ -64,7 +63,7 @@ written in Rust with Bevy. It uses the same local API and is built from source.
 | [`weather/`](weather/README.md) | Forecasts, drive times and map tiles |
 | [`news/`](news/README.md) | News |
 | [`things_to_do/`](things_to_do/README.md) | Treks and sights |
-| [`hotels/`](hotels/README.md) | Hotels and prices |
+| [`hotels/`](hotels/README.md) | Hotels |
 | [`road_stops/`](road_stops/README.md) | Fuel and other stops |
 
 The architecture is described in [docs/DESIGN.md](docs/DESIGN.md). Run the tests with `python run_tests.py`.
